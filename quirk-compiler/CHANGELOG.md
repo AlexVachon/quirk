@@ -5,6 +5,22 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.84.0] — 2026-11-29 — `quirk lsp` in any project; hover for a module's names
+
+- **`quirk lsp` started in a project with its own `lsp` package** (Quirk
+  IDE's LSP client, an older copy) didn't compile: the stdlib's `ls`
+  imported the project's `lsp` instead of the stdlib's, so Quirk files there
+  had no hover, definition or diagnostics. When the program run is an
+  installed package itself (`quirk lsp`, `quirk module ls`), the current
+  folder's packages aren't searched; its own (the stdlib) are. The code it
+  looks at is compiled by `quirk` runs of their own, with the project's.
+- **`--symbols-json` says more of a use:** a module's name is `"ref":
+  "import"` (`owner` the module); a name used through it (`ui.Button`,
+  `fs.basename`) is `"module"` with `owner` the module and `decl_file` the
+  file that declares it. quirk-ls 0.7.0 (ls at v0.7.0) goes by them: hover
+  and go to definition for a module's functions, structs and externs, the
+  module's name itself, `self`, and members by their own struct.
+
 ## [7.83.0] — 2026-11-27 — fs.list_dir lists a program's built-in files
 
 - **`fs.list_dir` of a folder built into the program** (`quirk build` with

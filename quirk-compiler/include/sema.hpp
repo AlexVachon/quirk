@@ -84,10 +84,14 @@ class Sema {
         // or method of the struct `owner`).
         std::string ref;
         std::string owner;
+        // A module's name used through it (`ui.Button`, 7.84.0): `owner` is the
+        // module, `declFile` the file that declares it ("" if not known).
+        std::string declFile;
     };
     std::vector<UsageRecord> usages;
     // A use of `name` at `at` (its identifier's node: the exact place).
-    void recordUsage(const std::string& name, Node* at, const std::string& ref, const std::string& owner = "");
+    void recordUsage(const std::string& name, Node* at, const std::string& ref, const std::string& owner = "",
+                     const std::string& declFile = "");
     // The struct that declares member `mName` of `sName` (itself or a parent); "" for none.
     std::string memberOwner(const std::string& sName, const std::string& mName);
    private:

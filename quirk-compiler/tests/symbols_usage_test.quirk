@@ -35,3 +35,41 @@ define test_usages_are_exact() -> void {
         test.assert_true(got.count(want) == 1, String(want) + " in " + String(got))
     }
 }
+
+MODS := "use fs\nuse sys\n\ndefine main() -> void {\n    print(fs.basename(\"a/b\"), sys.getenv(\"HOME\"))\n}\n"
+
+// 7.84.0: a module's name is an "import" (owner: the module); a name used
+// through it is "module", its owner the module, `decl_file` where it's declared.
+define test_module_uses() -> void {
+    dir := fs.temp_dir(prefix="quirk-usage-")
+    fs.write_text(fs.join(dir, "m.qk"), MODS)
+    r := process.run([sys.executable(), "--symbols-json", "m.qk"], cwd=dir)
+    got := []
+    for x in r.stdout.split("\n") {
+        l := String(x).trim()
+        if not l.startswith("{") { continue }
+        m: Map = json.loads(l)
+        if String(m["kind"]) != "usage" or fs.basename(String(m["file"])) != "m.qk" { continue }
+        decl := m.has("decl_file") ? " " + fs.basename(fs.dirname(String(m["decl_file"]))) + "/" + fs.basename(String(m["decl_file"])) : ""
+        got.append(String(m["name"]) + "@" + String(m["line"]) + ":" + String(m["col"]) + " " + String(m["ref"]) + "/" + String(m["owner"]) + decl)
+    }
+    for want in ["fs@5:11 import/fs", "basename@5:14 module/fs fs/index.quirk",
+                 "sys@5:31 import/sys", "getenv@5:35 module/sys sys/index.quirk"] {
+        test.assert_true(got.count(want) == 1, String(want) + " in " + String(got))
+    }
+}
+
+// `quirk lsp` in a folder whose own packages have another `lsp` (an IDE's
+// LSP client, say): the server's imports are the stdlib's — it starts.
+define test_lsp_in_a_project_with_its_own_lsp() -> void {
+    dir := fs.temp_dir(prefix="quirk-lsp-own-")
+    fs.mkdir(fs.join(dir, "site-packages"))
+    fs.mkdir(fs.join(fs.join(dir, "site-packages"), "lsp"))
+    fs.write_text(fs.join(fs.join(fs.join(dir, "site-packages"), "lsp"), "index.quirk"), "define other() -> Int {\n    return 1\n}\n")
+    fs.write_text(fs.join(dir, "quirk.toml"), "name = \"app\"\nversion = \"0.1.0\"\n")
+    body := "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"processId\":null}}"
+    exit := "{\"jsonrpc\":\"2.0\",\"method\":\"exit\",\"params\":null}"
+    input := "Content-Length: " + String(body.length()) + "\r\n\r\n" + body + "Content-Length: " + String(exit.length()) + "\r\n\r\n" + exit
+    r := process.run([sys.executable(), "lsp"], cwd=dir, input=input, timeout_ms=120000)
+    test.assert_true(r.stdout.contains("\"serverInfo\""), r.stdout + r.stderr)
+}

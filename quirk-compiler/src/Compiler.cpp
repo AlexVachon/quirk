@@ -392,6 +392,11 @@ public:
 // `quirk run ../app/main.qk` finds app's installed packages from anywhere.
 static std::string g_project_dir;
 
+// The file run, as given (set with g_project_dir): an installed package's
+// own (`quirk lsp`, `quirk module ls`) leaves the current folder's packages
+// out of the search (see getSearchPaths).
+static std::string g_run_file;
+
 static std::string projectDirOf(const std::string& file) {
     std::error_code ec;
     fs::path d = fs::absolute(file, ec).parent_path();
@@ -478,6 +483,35 @@ static std::vector<std::string>& getSearchPaths() {
         if (!envHome) {
             p.push_back("/usr/local/lib/quirk/packages/");
             p.push_back("/usr/local/lib/quirk/");
+        }
+
+        // The program run is an installed package itself — the stdlib's
+        // `ls` under `quirk lsp` — run from some project: the project's
+        // packages aren't searched, the package's own (its siblings in the
+        // stdlib) are. A project's `lsp` (another package of that name, an
+        // older copy) made `quirk lsp` fail to compile in that folder; the
+        // code it looks at is compiled by `quirk` runs of its own.
+        if (!g_run_file.empty()) {
+            std::error_code ec;
+            std::string run = fs::weakly_canonical(fs::absolute(g_run_file, ec), ec).generic_string();
+            auto local = [](const std::string& r) {
+                return r == "./site-packages/" || r == "./packages/" || r == "./libs/" ||
+                       (!g_project_dir.empty() && r == (fs::path(g_project_dir) / "site-packages").generic_string() + "/");
+            };
+            bool installed = false;
+            for (const auto& r : p) {
+                if (local(r)) continue;
+                std::error_code e2;
+                if (!fs::is_directory(r, e2)) continue;
+                std::string root = fs::weakly_canonical(fs::absolute(r, e2), e2).generic_string();
+                if (!root.empty() && root.back() != '/') root += "/";
+                if (!root.empty() && run.rfind(root, 0) == 0) { installed = true; break; }
+            }
+            if (installed) {
+                std::vector<std::string> kept;
+                for (const auto& r : p) if (!local(r)) kept.push_back(r);
+                p = kept;
+            }
         }
         return p;
     }();
@@ -2592,7 +2626,10 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    if (!opts.inputFile.empty()) g_project_dir = projectDirOf(opts.inputFile);
+    if (!opts.inputFile.empty()) {
+        g_project_dir = projectDirOf(opts.inputFile);
+        g_run_file = opts.inputFile;
+    }
 
     // Derive base name for output files (e.g. "tests/strings.quirk" -> "strings")
     fs::path inputPath(opts.inputFile);
@@ -2760,7 +2797,10 @@ int main(int argc, char* argv[]) {
             emitSymbols(ast);
             // Each use once (Sema can check an identifier twice), with
             // what it refers to (7.82.0): `ref` "local" (of the function
-            // `scope`), "module", or "member" (of the struct `owner`).
+            // `scope`), "module", or "member" (of the struct `owner`); 7.84.0:
+            // "import" (a module's name: `owner` the module) and, for a name
+            // used through its module (`ui.Button`), `owner` the module and
+            // `decl_file` the file declaring it.
             std::set<std::string> seen;
             for (const auto& u : sema.usages) {
                 std::string key = u.name + "\x1f" + u.filePath + "\x1f" + std::to_string(u.line) + ":" + std::to_string(u.col);
@@ -2773,6 +2813,7 @@ int main(int argc, char* argv[]) {
                           << "\",\"line\":" << u.line << ",\"col\":" << u.col;
                 if (!u.ref.empty()) std::cout << ",\"ref\":\"" << u.ref << "\"";
                 if (!u.owner.empty()) std::cout << ",\"owner\":\"" << symJsonEscape(sourceTypeName(u.owner)) << "\"";
+                if (!u.declFile.empty()) std::cout << ",\"decl_file\":\"" << symJsonEscape(u.declFile) << "\"";
                 std::cout << "}\n";
             }
             std::cout.flush();

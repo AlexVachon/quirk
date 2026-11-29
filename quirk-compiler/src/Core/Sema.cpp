@@ -2741,11 +2741,16 @@ std::string Sema::checkMemberAccess(MemberAccessNode *node)
     {
         std::string modName = objType.substr(7);
         const std::string& funcName = node->memberName;
-        if (auto* fn = findMethod("", funcName))
+        if (auto* fn = findMethod("", funcName)) {
+            recordUsage(funcName, node, "module", modName, fn->filePath);
             return fn->returnType;
+        }
         // `pages.Home` as a value: the struct's constructor.
-        if (structRegistry.count(funcName))
+        if (structRegistry.count(funcName)) {
+            recordUsage(funcName, node, "module", modName, structRegistry[funcName]->filePath);
             return "Callable";
+        }
+        if (moduleConstRegistry.count(funcName)) recordUsage(funcName, node, "module", modName);
         // `syntax.DOC`, `config.greeting`: a module's top-level constant or
         // variable (what `from M use { NAME }` imports) — its type from the
         // global scope, so a local of the same name doesn't get in the way.
@@ -3289,6 +3294,7 @@ std::string Sema::checkCall(CallNode *node)
             //    bare `Theme(...)` (`ui.Theme(...)` missing one wasn't
             //    reported inside a function).
             if (structRegistry.count(funcName)) {
+                recordUsage(funcName, m, "module", objType.substr(7), structRegistry[funcName]->filePath);   // (`ui.Button(...)`)
                 std::string initName = funcName + "__init";
                 if (methodRegistry.count(funcName) && methodRegistry[funcName].count(initName)) {
                     FunctionNode* init = methodRegistry[funcName][initName];
@@ -3317,6 +3323,7 @@ std::string Sema::checkCall(CallNode *node)
             if (!fn) fn = lookupTopLevel(funcName);
             if (fn && !fn->linkageName.empty() && fn->linkageName != funcName)
                 node->resolvedLinkageName = fn->linkageName;
+            if (fn) recordUsage(funcName, m, "module", objType.substr(7), fn->filePath);            // (`fs.basename(p)`)
             if (fn) {
                 bool anyKwarg = false;
                 for (auto& a : node->args) if (!a.name.empty()) { anyKwarg = true; break; }
@@ -3917,10 +3924,11 @@ void Sema::defineVariable(const std::string &name, const std::string &type, bool
     scopeStack.back()[name] = VarInfo{canonIntType(type), isConst, false, isParam, currentFilePath};
 }
 
-void Sema::recordUsage(const std::string& name, Node* at, const std::string& ref, const std::string& owner)
+void Sema::recordUsage(const std::string& name, Node* at, const std::string& ref, const std::string& owner,
+                       const std::string& declFile)
 {
     if (!at || at->line <= 0 || (currentFunctionNode && currentFunctionNode->isSpecialization)) return;
-    usages.push_back({name, currentScope, at->filePath, at->line, at->col, ref, owner});
+    usages.push_back({name, currentScope, at->filePath, at->line, at->col, ref, owner, declFile});
 }
 
 std::string Sema::resolveVariable(const std::string &name, Node* at)
@@ -3939,7 +3947,10 @@ std::string Sema::resolveVariable(const std::string &name, Node* at)
         auto it = scopeStack[i].find(name);
         if (it != scopeStack[i].end()) {
             it->second.used = true;
-            recordUsage(name, pos, (fnScopeBase >= 0 && i >= fnScopeBase) ? "local" : "module");
+            if (it->second.type.rfind("MODULE$", 0) == 0)
+                recordUsage(name, pos, "import", it->second.type.substr(7));     // (`ui` of `ui.Button`: the module)
+            else
+                recordUsage(name, pos, (fnScopeBase >= 0 && i >= fnScopeBase) ? "local" : "module");
             return it->second.type;
         }
     }

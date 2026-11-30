@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.84.1] — 2026-11-30 — the Linux build of 7.84.0
+
+- **7.84.0 had no Linux build:** the release's Linux job builds in an
+  ubuntu:20.04 container, and archive.ubuntu.com couldn't be reached that
+  day (`apt-get update` "Could not connect", yet it exits 0: the next step
+  failed). The container jobs (the release's Linux build, the tests' two)
+  now take the same archive from azure.archive.ubuntu.com when it can't be
+  reached. Nothing else changed from 7.84.0.
+
 ## [7.84.0] — 2026-11-29 — `quirk lsp` in any project; hover for a module's names
 
 - **`quirk lsp` started in a project with its own `lsp` package** (Quirk

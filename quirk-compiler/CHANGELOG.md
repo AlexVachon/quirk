@@ -5,7 +5,7 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
-## [7.85.0] — 2026-11-30 — smooth shapes and Inter built in
+## [7.85.0] — 2026-11-30 — smooth shapes, Inter built in, styling, tab menus
 
 - **Smooth shapes** (window 1.13.0): `round_rect` (rounded corners, filled
   or a border inside), `smooth_circle` (filled or a ring) and `smooth_line`
@@ -26,6 +26,10 @@ only for breaking changes.
   `background`, TextInput's `radius`), `MenuBar`'s padding, spacing and
   rounded highlights, `expand=` on every constructor, `Theme.use_family` /
   `font_at` (other sizes of the same fonts). Nothing set: as before.
+- **ui 1.23.0 — tabs:** a right-click on a tab opens `Tabs.tab_menu` (only
+  there, not on the page: `Widget.context_menu_at`), `menu_tab` says which;
+  a tab held and moved is dragged to another place (`Tabs.move`,
+  `on_move(from, to)`).
 
 ## [7.84.2] — 2026-11-30 — an idle window on Windows no longer takes a whole core
 

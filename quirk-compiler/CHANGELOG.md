@@ -5,6 +5,28 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.85.0] — 2026-11-30 — smooth shapes and Inter built in
+
+- **Smooth shapes** (window 1.13.0): `round_rect` (rounded corners, filled
+  or a border inside), `smooth_circle` (filled or a ring) and `smooth_line`
+  (any width and angle). Their edges are blended per physical pixel and
+  their coordinates may be fractions, which land on their own pixel at high
+  DPI (a 1.5 px border at 150%) — no more seams where a pill's round ends
+  met its middle, no stepped slanted lines. Any SDL2 (no RenderGeometry:
+  Ubuntu 20.04 has 2.0.10); clipping holds. `rect` / `line` / `circle` are
+  unchanged.
+- **Inter built into the runtime:** `window.load_font("quirk:Inter-Regular",
+  13)` and `"quirk:Inter-SemiBold"` (Inter 4.1, SIL OFL —
+  `src/third_party/inter`, `tools/gen_window_inter.py`). ui 1.22.0's
+  `Theme.use_inter(13)` uses them for all text: "semibold" (and "bold") are
+  a real font, not the regular drawn twice a pixel apart — that smeared at
+  150%. About 830 KB on the runtime.
+- **ui 1.22.0 — style without subclassing:** `radius`, `padding`, `border`,
+  `border_color`, `font_size` on widgets (Button, Label with a
+  `background`, TextInput's `radius`), `MenuBar`'s padding, spacing and
+  rounded highlights, `expand=` on every constructor, `Theme.use_family` /
+  `font_at` (other sizes of the same fonts). Nothing set: as before.
+
 ## [7.84.2] — 2026-11-30 — an idle window on Windows no longer takes a whole core
 
 - **Waiting for a window event on Windows was a busy loop.** `wait_event`

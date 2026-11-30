@@ -18,6 +18,7 @@
 #endif
 
 #include "window_font.h"
+#include "window_inter.h"      // Inter Regular / SemiBold, built in ("quirk:Inter-Regular")
 #include "window_bidi.h"
 
 // Image decoding (PNG / JPEG / BMP / GIF / TGA): stb_image, vendored in
@@ -784,6 +785,172 @@ void Window_circle_raw(int64_t h, int64_t cx, int64_t cy, int64_t radius, int64_
     qsdl.RenderSetScale(w->ren, sc, sc);
 }
 
+// ----- smooth shapes: anti-aliased, any width, fractional coordinates -----
+// Drawn in physical pixels — each edge pixel blended by how much of it the
+// shape covers — from logical coordinates that may fall between pixels at
+// high DPI (a 1 px border at 150% is 1.5 pixels, not 1 or 2). Works on any
+// SDL2 (RenderGeometry is 2.0.18+; Ubuntu 20.04 has 2.0.10).
+
+typedef float (*QaaSdf)(const void* shape, float px, float py);
+
+// How much of a pixel a shape covers, from the signed distance (physical
+// pixels, < 0 inside) of its centre to the shape's edge: a 1 px ramp.
+static float qaa_cov(float d) {
+    float c = 0.5f - d;
+    return c <= 0.0f ? 0.0f : (c >= 1.0f ? 1.0f : c);
+}
+
+// Row y's pixels [x0, x1) at coverage c (the colour's own alpha times c).
+static void qaa_run(QWin* w, int x0, int x1, int y, float c) {
+    if (x1 <= x0 || c <= 0.004f) return;
+    QSdlRect r = { x0, y, x1 - x0, 1 };
+    if (c >= 0.996f) { qsdl.RenderFillRect(w->ren, &r); return; }
+    qsdl.SetRenderDrawColor(w->ren, w->r, w->g, w->b, (uint8_t)((float)w->a * c + 0.5f));
+    qsdl.RenderFillRect(w->ren, &r);
+    qsdl.SetRenderDrawColor(w->ren, w->r, w->g, w->b, w->a);
+}
+
+// Row y's pixels [x0, x1), each by its coverage; equal ones next to each
+// other drawn as one run.
+static void qaa_row(QWin* w, const void* shape, QaaSdf sdf, int x0, int x1, int y) {
+    float yc = (float)y + 0.5f;
+    int start = x0;
+    float cur = -1.0f;
+    for (int x = x0; x < x1; x++) {
+        float c = qaa_cov(sdf(shape, (float)x + 0.5f, yc));
+        if (cur >= 0.0f && fabsf(c - cur) < 0.004f) continue;
+        if (cur >= 0.0f) qaa_run(w, start, x, y, cur);
+        start = x;
+        cur = c;
+    }
+    if (cur >= 0.0f) qaa_run(w, start, x1, y, cur);
+}
+
+// A box with rounded corners: centre, half sizes, corner radius, and `t` the
+// width of its border inside it (0: filled).
+typedef struct { float cx, cy, hw, hh, r, t; } QaaBox;
+
+static float qaa_box_sdf(const void* shape, float px, float py) {
+    const QaaBox* b = (const QaaBox*)shape;
+    float qx = fabsf(px - b->cx) - (b->hw - b->r);
+    float qy = fabsf(py - b->cy) - (b->hh - b->r);
+    float ox = qx > 0.0f ? qx : 0.0f, oy = qy > 0.0f ? qy : 0.0f;
+    float in = qx > qy ? qx : qy;
+    if (in > 0.0f) in = 0.0f;
+    float d = sqrtf(ox * ox + oy * oy) + in - b->r;
+    if (b->t > 0.0f) {
+        float e = -d - b->t;                         // (the border: between the edge and t inside)
+        if (e > d) d = e;
+    }
+    return d;
+}
+
+// The box [x0, x1) x [y0, y1) in physical pixels. Only the columns near the
+// left and right edges are looked at pixel by pixel: in between, the edge
+// is level, so a row's middle is one run at its middle pixel's coverage.
+static void qaa_box(QWin* w, float x0, float y0, float x1, float y1, float r, float t) {
+    if (x1 <= x0 || y1 <= y0) return;
+    QaaBox b = { (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (x1 - x0) * 0.5f, (y1 - y0) * 0.5f, r, t };
+    if (b.r > b.hw) b.r = b.hw;
+    if (b.r > b.hh) b.r = b.hh;
+    if (b.r < 0.0f) b.r = 0.0f;
+    if (b.t > 0.0f && b.t * 2.0f >= (b.hw < b.hh ? b.hw : b.hh) * 2.0f) b.t = 0.0f;   // (a border wider than half: filled)
+    float zone = (b.r > b.t ? b.r : b.t) + 1.5f;
+    int px0 = (int)floorf(x0), px1 = (int)ceilf(x1);
+    int py0 = (int)floorf(y0), py1 = (int)ceilf(y1);
+    int lz = (int)ceilf(x0 + zone), rz = (int)floorf(x1 - zone);
+    for (int y = py0; y < py1; y++) {
+        if (lz >= rz) { qaa_row(w, &b, qaa_box_sdf, px0, px1, y); continue; }
+        qaa_row(w, &b, qaa_box_sdf, px0, lz, y);
+        qaa_run(w, lz, rz, y, qaa_cov(qaa_box_sdf(&b, ((float)lz + (float)rz) * 0.5f, (float)y + 0.5f)));
+        qaa_row(w, &b, qaa_box_sdf, rz, px1, y);
+    }
+}
+
+// A straight band from a to b, `hw` each side of it, square ends.
+typedef struct { float ax, ay, ux, uy, len, hw; } QaaSeg;
+
+static float qaa_seg_sdf(const void* shape, float px, float py) {
+    const QaaSeg* s = (const QaaSeg*)shape;
+    float dx = px - s->ax, dy = py - s->ay;
+    float u = dx * s->ux + dy * s->uy;               // along
+    float v = -dx * s->uy + dy * s->ux;              // across
+    float du = u < 0.0f ? -u : (u > s->len ? u - s->len : 0.0f);
+    float dv = fabsf(v) - s->hw;
+    float out_u = du > 0.0f ? du : 0.0f, out_v = dv > 0.0f ? dv : 0.0f;
+    if (out_u > 0.0f || out_v > 0.0f) return sqrtf(out_u * out_u + out_v * out_v);
+    float iu = -(u < s->len - u ? u : s->len - u);
+    return iu > dv ? iu : dv;
+}
+
+static void qaa_seg(QWin* w, float x1, float y1, float x2, float y2, float width) {
+    float dx = x2 - x1, dy = y2 - y1;
+    float len = sqrtf(dx * dx + dy * dy);
+    if (len < 0.001f || width <= 0.0f) return;
+    QaaSeg s = { x1, y1, dx / len, dy / len, len, width * 0.5f };
+    float pad = s.hw + 1.5f;
+    int bx0 = (int)floorf((x1 < x2 ? x1 : x2) - pad), bx1 = (int)ceilf((x1 > x2 ? x1 : x2) + pad);
+    int by0 = (int)floorf((y1 < y2 ? y1 : y2) - pad), by1 = (int)ceilf((y1 > y2 ? y1 : y2) + pad);
+    // Each row: only the pixels near the band (where across = ±pad).
+    float nx = -s.uy, ny = s.ux;                     // across, as a direction
+    for (int y = by0; y < by1; y++) {
+        int a = bx0, b = bx1;
+        if (fabsf(nx) > 0.0001f) {
+            float yc = (float)y + 0.5f;
+            float xa = x1 + (pad - (yc - y1) * ny) / nx, xb = x1 + (-pad - (yc - y1) * ny) / nx;
+            if (xa > xb) { float t = xa; xa = xb; xb = t; }
+            if ((int)floorf(xa) - 1 > a) a = (int)floorf(xa) - 1;
+            if ((int)ceilf(xb) + 1 < b) b = (int)ceilf(xb) + 1;
+        }
+        if (a < b) qaa_row(w, &s, qaa_seg_sdf, a, b, y);
+    }
+}
+
+// Physical pixels for a smooth shape: the renderer unscaled meanwhile (the
+// clip rectangle was turned into physical pixels when it was set).
+static float qaa_begin(QWin* w) {
+    float sc = w->scale > 0 ? w->scale : 1.0f;
+    if (sc != 1.0f && qsdl.RenderSetScale) qsdl.RenderSetScale(w->ren, 1.0f, 1.0f);
+    else sc = 1.0f;
+    return sc;
+}
+
+static void qaa_end(QWin* w, float sc) {
+    if (sc != 1.0f) qsdl.RenderSetScale(w->ren, sc, sc);
+}
+
+// A rectangle with rounded corners (`radius`, 0: square ones), filled, or
+// its border `width` wide inside it (`width` 0: filled). Logical pixels,
+// fractions allowed.
+void Window_round_rect_raw(int64_t h, double x, double y, double rw, double rh, double radius, int64_t color, double width) {
+    QWin* w = qwin_draw(h, color);
+    if (!w || rw <= 0 || rh <= 0) return;
+    float sc = qaa_begin(w);
+    qaa_box(w, (float)(x * sc), (float)(y * sc), (float)((x + rw) * sc), (float)((y + rh) * sc),
+            (float)(radius * sc), width > 0 ? (float)(width * sc) : 0.0f);
+    qaa_end(w, sc);
+}
+
+// A circle around (cx, cy), filled, or a ring `width` wide inside it.
+void Window_smooth_circle_raw(int64_t h, double cx, double cy, double radius, int64_t color, double width) {
+    QWin* w = qwin_draw(h, color);
+    if (!w || radius <= 0) return;
+    float sc = qaa_begin(w);
+    float r = (float)(radius * sc);
+    qaa_box(w, (float)(cx * sc) - r, (float)(cy * sc) - r, (float)(cx * sc) + r, (float)(cy * sc) + r, r,
+            width > 0 ? (float)(width * sc) : 0.0f);
+    qaa_end(w, sc);
+}
+
+// A line `width` wide (square ends) from (x1, y1) to (x2, y2).
+void Window_smooth_line_raw(int64_t h, double x1, double y1, double x2, double y2, int64_t color, double width) {
+    QWin* w = qwin_draw(h, color);
+    if (!w) return;
+    float sc = qaa_begin(w);
+    qaa_seg(w, (float)(x1 * sc), (float)(y1 * sc), (float)(x2 * sc), (float)(y2 * sc), (float)(width * sc));
+    qaa_end(w, sc);
+}
+
 // Next UTF-8 codepoint of `s` at *i (advances it); invalid bytes give '?'.
 static unsigned qwin_utf8(const char* s, size_t len, size_t* i) {
     unsigned char c = (unsigned char)s[*i];
@@ -1416,7 +1583,25 @@ static int qutf8_next(const unsigned char* s, size_t n, size_t* i) {
 
 // Read a font file into GC memory and set up `info` (the first font of a
 // .ttc collection). 0 ok, -1 failed (qwin_err says why).
+// A font built into the runtime: "quirk:Inter-Regular", "quirk:Inter-SemiBold".
+static const unsigned char* qfont_builtin(const char* p, long* size) {
+    for (size_t i = 0; i < sizeof qinter_faces / sizeof qinter_faces[0]; i++)
+        if (strcmp(p, qinter_faces[i].name) == 0) { if (size) *size = qinter_faces[i].size; return qinter_faces[i].data; }
+    return NULL;
+}
+
 static int qfont_read(const char* p, unsigned char** data_out, stbtt_fontinfo* info) {
+    long bsz = 0;
+    const unsigned char* bd = qfont_builtin(p, &bsz);
+    if (bd) {                                          // built into the runtime: read in place
+        int boff = stbtt_GetFontOffsetForIndex(bd, 0);
+        if (boff < 0 || !stbtt_InitFont(info, bd, boff)) {
+            snprintf(qwin_err, sizeof qwin_err, "the built-in font '%s' is damaged", p);
+            return -1;
+        }
+        *data_out = NULL;                              // (static: nothing to free)
+        return 0;
+    }
     int64_t esz = 0;
     const unsigned char* ed = quirk_embedded(p, &esz);
     if (ed) {                                          // built into the program
@@ -1450,7 +1635,7 @@ static int qfont_read(const char* p, unsigned char** data_out, stbtt_fontinfo* i
 }
 
 static int qfont_file_exists(const char* p) {
-    if (quirk_embedded(p, NULL)) return 1;
+    if (qfont_builtin(p, NULL) || quirk_embedded(p, NULL)) return 1;
     FILE* fp = fopen(p, "rb");
     if (!fp) return 0;
     fclose(fp);

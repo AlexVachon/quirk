@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.84.2] — 2026-11-30 — an idle window on Windows no longer takes a whole core
+
+- **Waiting for a window event on Windows was a busy loop.** `wait_event`
+  (what every ui app's loop waits in) slept 2 ms between looks on Linux
+  and macOS but not at all on Windows: an idle Quirk window used 100% of a
+  core, and the interpreter lock taken back at once on each turn starved
+  the other threads (a program's output being read, a task). Quirk IDE
+  could freeze starting its UI preview. It now waits in Windows itself for
+  the thread's next message (`MsgWaitForMultipleObjectsEx`, 10 ms at most
+  at a time, never past the timeout): no CPU while idle, input at once.
+
 ## [7.84.1] — 2026-11-30 — the Linux build of 7.84.0
 
 - **7.84.0 had no Linux build:** the release's Linux job builds in an

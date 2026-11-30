@@ -676,6 +676,21 @@ List* Window_next_event_raw(int64_t h, int64_t timeout_ms) {
         quirk_gil_release();
 #ifndef _WIN32
         usleep(2000);
+#else
+        {
+            // Wait in the OS for the thread's next window message (input, a
+            // paint, a timer), 10 ms at most at a time (other threads' events:
+            // qacc_drain), never past the timeout. There was no wait here:
+            // an idle window took a whole core, and the GIL taken back at
+            // once each time starved the other threads (a program's output
+            // read, a task) — a Quirk IDE previewing an app froze.
+            DWORD slice = 10;
+            if (timeout_ms > 0) {
+                int64_t left = timeout_ms - (int64_t)(qsdl.GetTicks() - start);
+                if (left < (int64_t)slice) slice = left > 0 ? (DWORD)left : 0;
+            }
+            MsgWaitForMultipleObjectsEx(0, NULL, slice, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        }
 #endif
         quirk_gil_acquire();
     }

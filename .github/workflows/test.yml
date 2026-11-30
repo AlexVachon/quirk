@@ -58,7 +58,17 @@ jobs:
     steps:
       - name: Install base tools
         run: |
-          apt-get update
+          # archive.ubuntu.com unreachable (an outage of its own: 2026-11-30,
+          # apt-get update "Could not connect" — and it still exits 0): the
+          # same archive from its Azure mirror instead, for every apt step after.
+          apt-get update -o Acquire::http::Timeout=30 > /tmp/apt-update.log 2>&1 || true
+          cat /tmp/apt-update.log
+          if grep -qE "Failed to fetch|Could not connect|Unable to connect|Temporary failure resolving" /tmp/apt-update.log; then
+            echo "archive.ubuntu.com unreachable: using azure.archive.ubuntu.com"
+            sed -i -e 's|http://archive.ubuntu.com/|http://azure.archive.ubuntu.com/|g' \
+                   -e 's|http://security.ubuntu.com/|http://azure.archive.ubuntu.com/|g' /etc/apt/sources.list
+            apt-get update
+          fi
           apt-get install -y --no-install-recommends \
             ca-certificates curl gnupg lsb-release software-properties-common git
 
@@ -425,7 +435,17 @@ jobs:
     steps:
       - name: Install base tools
         run: |
-          apt-get update
+          # archive.ubuntu.com unreachable (an outage of its own: 2026-11-30,
+          # apt-get update "Could not connect" — and it still exits 0): the
+          # same archive from its Azure mirror instead, for every apt step after.
+          apt-get update -o Acquire::http::Timeout=30 > /tmp/apt-update.log 2>&1 || true
+          cat /tmp/apt-update.log
+          if grep -qE "Failed to fetch|Could not connect|Unable to connect|Temporary failure resolving" /tmp/apt-update.log; then
+            echo "archive.ubuntu.com unreachable: using azure.archive.ubuntu.com"
+            sed -i -e 's|http://archive.ubuntu.com/|http://azure.archive.ubuntu.com/|g' \
+                   -e 's|http://security.ubuntu.com/|http://azure.archive.ubuntu.com/|g' /etc/apt/sources.list
+            apt-get update
+          fi
           apt-get install -y --no-install-recommends \
             ca-certificates curl gnupg lsb-release software-properties-common git
 

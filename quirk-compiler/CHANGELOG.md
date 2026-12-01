@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.86.1] — 2026-12-01 — `--watch` stops when nobody's there
+
+- **`quirk run --watch` no longer outlives what started it.** Started
+  through `wsl.exe` from Windows (Quirk IDE's UI Preview), killing
+  `wsl.exe` left the Linux watcher — and the program it ran — going for
+  good, adopted by WSL's relay: each preview stop leaked a pair, days of
+  them filled the memory. The watcher now stops (its program with it) once
+  its stdout or stderr has no reader any more, and when its terminal closes
+  (SIGHUP); a write to a pipe nobody reads no longer kills it first (its
+  program keeps SIGPIPE as usual). Output to a file, Ctrl+C: as before.
+
 ## [7.86.0] — 2026-12-01 — signature help in `quirk lsp`
 
 - **quirk-ls 0.8.0 — signature help** (`textDocument/signatureHelp`): in a

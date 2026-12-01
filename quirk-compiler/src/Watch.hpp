@@ -27,6 +27,7 @@
 
 #ifndef _WIN32
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -52,6 +53,7 @@ static void say(const std::string& msg) {
 using Proc = qplat::Child;
 
 static void on_ctrl() { g_stop = 1; }       // the child gets the Ctrl+C too (same console)
+static bool output_gone() { return false; }  // (the job object ends the program with us)
 
 static bool start(const std::vector<std::string>& argv, Proc& p, bool quiet_out = false) {
     return qplat::spawn_job(argv, p, quiet_out);
@@ -79,6 +81,19 @@ struct Proc {
 
 static void on_signal(int) { g_stop = 1; }
 
+// The one that started us is gone: our stdout or stderr is a pipe (or a
+// terminal) nobody reads any more — wsl.exe killed on the Windows side
+// (Quirk IDE's UI Preview stopping), a parent that died without signalling
+// us. Nothing else would ever stop us (WSL's relay that adopted us lives
+// on), so we stop, and the program with us. (A file or /dev/null: never.)
+static bool output_gone() {
+    struct pollfd fds[2] = {{STDOUT_FILENO, 0, 0}, {STDERR_FILENO, 0, 0}};
+    if (poll(fds, 2, 0) <= 0) return false;
+    for (auto& f : fds)
+        if (f.revents & (POLLERR | POLLHUP)) return true;
+    return false;
+}
+
 // quiet_out: its stdout goes nowhere (the check's "main.qk: OK").
 static bool start(const std::vector<std::string>& argv, Proc& p, bool quiet_out = false) {
     pid_t pid = fork();
@@ -92,6 +107,7 @@ static bool start(const std::vector<std::string>& argv, Proc& p, bool quiet_out 
         // and Ctrl+C reaches it as it would without --watch.
         signal(SIGINT, SIG_DFL);
         signal(SIGTERM, SIG_DFL);
+        signal(SIGPIPE, SIG_DFL);                // (ignored here: an exec'd program keeps that)
         std::vector<char*> args;
         for (auto& a : argv) args.push_back(const_cast<char*>(a.c_str()));
         args.push_back(nullptr);
@@ -219,6 +235,8 @@ static int run(const std::string& self, std::vector<std::string> args, const std
 #else
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
+    signal(SIGHUP, on_signal);                   // (its terminal closed)
+    signal(SIGPIPE, SIG_IGN);                    // (a write to a pipe nobody reads: output_gone() says it)
 #endif
     fs::path root = project_root(entry);
     Snap snap = snapshot(root);
@@ -231,6 +249,7 @@ static int run(const std::string& self, std::vector<std::string> args, const std
     while (!g_stop) {
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         if (g_stop) break;
+        if (output_gone()) break;                // (nobody is there to see it: stop)
         int code = 0;
         if (running && exited(child, &code)) {
             running = false;

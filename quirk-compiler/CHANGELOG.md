@@ -5,6 +5,16 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.87.0] — 2026-12-01 — ui frees its fonts
+
+- **ui 1.24.0 — fonts freed:** a theme loads each font file at a size once
+  (`use_inter`: two fonts, not three — "semibold" and "bold" are the same
+  file) and frees what it loaded when its App closes (`close()`, or its
+  window closed by the user). `App.when_closed(fn)` runs once then: for a
+  Font of your own, a process. An app that opens windows one after another
+  (a test suite, Quirk IDE's tests) no longer runs out of the window
+  library's 32 fonts.
+
 ## [7.86.1] — 2026-12-01 — `--watch` stops when nobody's there
 
 - **`quirk run --watch` no longer outlives what started it.** Started

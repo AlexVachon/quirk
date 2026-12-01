@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.86.0] — 2026-12-01 — signature help in `quirk lsp`
+
+- **quirk-ls 0.8.0 — signature help** (`textDocument/signatureHelp`): in a
+  call's arguments (after its `(` or a `,`), the function's signature with
+  the parameter being typed — the commas before the cursor at the call's
+  depth; strings, comments and nested calls skipped — and its docstring. A
+  struct's call shows its `__init` (no `self`). Editors that show parameter
+  hints (VS Code, Quirk IDE) get them for Quirk files.
+
 ## [7.85.0] — 2026-11-30 — smooth shapes, Inter built in, styling, tab menus
 
 - **Smooth shapes** (window 1.13.0): `round_rect` (rounded corners, filled

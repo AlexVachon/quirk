@@ -300,5 +300,22 @@ process.env.QUIRK_HOME = savedHome;
     }
 }
 
+// ---- 7. hover: none on a word in a comment, a docstring or a string ----
+{
+    const { inCommentOrString } = require(path.join(OUT, 'HoverProvider.js'));
+    const lines = ['use debug', '---', 'Every breakpoint here.', '---', '--- One breakpoint. ---',
+                   'x := debug.breakpoint()  // a breakpoint', 's := "breakpoint ${debug.breakpoint()}"'];
+    const doc = { lineCount: lines.length, lineAt: (n) => ({ text: lines[n] }) };
+    const cases = [
+        [[0, 6], false], [[2, 8], true], [[1, 1], true], [[4, 9], true],
+        [[5, 12], false], [[5, 30], true], [[6, 8], true], [[6, 25], false],
+    ];
+    for (const [[line, character], want] of cases) {
+        const got = inCommentOrString(doc, { line, character });
+        if (got === want) ok(`hover skipped: ${JSON.stringify(lines[line])} @${character} → ${want}`);
+        else fail(`hover skipped: ${JSON.stringify(lines[line])} @${character}`, `got ${got}, expected ${want}`);
+    }
+}
+
 console.log(`\n${passed} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);

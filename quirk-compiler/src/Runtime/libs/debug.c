@@ -70,6 +70,16 @@ static int Debug__json_active(void) {
         const char* e = getenv("QUIRK_DBG_JSON");
         debug_json_mode = (e && *e && strcmp(e, "0") != 0) ? 1 : 0;
         debug_json_checked = 1;
+        // Driven by an editor (stdout a pipe: fully buffered): the program's
+        // output a line at a time, so it shows as it runs, not at exit.
+        // (Windows' C library takes _IOLBF for full buffering: unbuffered there.)
+        if (debug_json_mode) {
+#ifdef _WIN32
+            setvbuf(stdout, NULL, _IONBF, 0);
+#else
+            setvbuf(stdout, NULL, _IOLBF, 0);
+#endif
+        }
     }
     return debug_json_mode;
 }
@@ -510,6 +520,7 @@ static void Debug__print_backtrace(void) {
 // ---------------------------------------------------------------------------
 
 static void debug_prompt(const char* file, int line, const char* label_buf, const char* reason) {
+    fflush(stdout);                          // (what it printed before the pause: shown before it)
     Debug__emit_stopped(reason ? reason : "pause", file, line, label_buf);
     int json = Debug__json_active();
     if (!json) {

@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.88.0] — 2026-12-01 — the debugger's output as it runs, no hovers in comments
+
+- **`quirk --debug` (`QUIRK_DBG_JSON=1`) shows the program's output as it
+  runs:** stdout is line-buffered in that mode (unbuffered on Windows,
+  whose C library takes line buffering for full) and flushed at each
+  pause — through a pipe (an editor's debug console) it came only at exit.
+  Quirk IDE's Run and Debug uses it.
+- **quirk-ls 0.9.0:** a word in a comment, a docstring or a string means
+  nothing — no hover, go to definition, references or rename there; a
+  string's `${...}` is code.
+- **VS Code extension 1.1.33:** the same for its own hovers.
+
 ## [7.87.0] — 2026-12-01 — ui frees its fonts
 
 - **ui 1.24.0 — fonts freed:** a theme loads each font file at a size once

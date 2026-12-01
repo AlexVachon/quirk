@@ -135,6 +135,10 @@ export class QuirkHoverProvider implements vscode.HoverProvider {
         token: vscode.CancellationToken
     ): Promise<vscode.Hover | null> {
 
+        // Nothing to say about a word in a comment, a docstring or a string
+        // ("Every breakpoint: ..." isn't debug.breakpoint); ${...} is code.
+        if (inCommentOrString(document, position)) return null;
+
         const range = document.getWordRangeAtPosition(position, /[a-zA-Z0-9_]+/);
         if (!range) return null;
         const word = document.getText(range);
@@ -452,4 +456,38 @@ export class QuirkHoverProvider implements vscode.HoverProvider {
 
         return null;
     }
+}
+/**
+ * True when `position` is inside a `//` comment, a `---` docstring (a block
+ * between two `---` lines, or one `--- text ---` line) or a string literal
+ * (but not inside its `${...}`, which is code).
+ */
+export function inCommentOrString(document: { lineCount: number; lineAt(n: number): { text: string } }, position: { line: number; character: number }): boolean {
+    let inDoc = false;
+    for (let i = 0; i < position.line; i++) {
+        if (document.lineAt(i).text.trim() === '---') inDoc = !inDoc;
+    }
+    const text = document.lineAt(position.line).text;
+    const t = text.trim();
+    if (t === '---' || inDoc) return true;
+    if (t.length > 6 && t.startsWith('---') && t.endsWith('---')) return true;
+    let inStr = false;
+    let depth = 0;              // ${ ... } nesting inside a string
+    for (let k = 0; k < position.character && k < text.length; k++) {
+        const c = text[k];
+        if (inStr && depth === 0) {
+            if (c === '\\') { k++; continue; }
+            if (c === '"') { inStr = false; continue; }
+            if (c === '$' && text[k + 1] === '{') { depth = 1; k++; continue; }
+            continue;
+        }
+        if (inStr && depth > 0) {
+            if (c === '{') depth++;
+            else if (c === '}') depth--;
+            continue;
+        }
+        if (c === '"') { inStr = true; continue; }
+        if (c === '/' && text[k + 1] === '/') return true;
+    }
+    return inStr && depth === 0;
 }

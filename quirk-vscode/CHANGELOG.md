@@ -2,6 +2,12 @@
 
 All notable changes to the extension land here. Versioning follows SemVer; minor bumps for new features, patches for fixes.
 
+## [1.1.33] — 2026-12-01 — no hover in comments
+
+- A word in a `//` comment, a `---` docstring or a string has no hover
+  any more ("Every breakpoint: ..." no longer showed `debug.breakpoint`);
+  code in a string's `${...}` still does.
+
 ## [1.1.32] — 2026-11-26 — typed loop variables
 
 - `for row: Map in rows` and `for k: String, v: Int in m` (quirk 7.77.0):

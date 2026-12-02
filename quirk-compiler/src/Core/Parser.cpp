@@ -1676,8 +1676,12 @@ std::unique_ptr<FunctionNode> Parser::parseFunction(bool allowAbstract,
         // declare `info` (or any other common name) get distinct LLVM
         // symbols. Without this, `module_a.info` and `module_b.info`
         // both resolve to the same getFunction("info") at the call site
-        // and we end up calling the wrong one.
-        node->linkageName = modulePrefix + "$" + name;
+        // and we end up calling the wrong one. Inside a project the prefix
+        // is the project's name for every file: the file's own path goes
+        // in too (`Proj$src_b$_name`), or src/a.qk's and src/b.qk's
+        // `_name` were one function.
+        std::string tag = qpm::project_file_tag(this->filePath);
+        node->linkageName = modulePrefix + "$" + (tag.empty() ? "" : tag + "$") + name;
     }
     // --------------------------------
 

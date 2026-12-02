@@ -5,6 +5,20 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.90.0] — 2026-12-02 — a project's files keep their own functions
+
+- **Two files of one project with a same-named function each get their
+  own.** Inside a project (a `quirk.toml` above them) every file was the
+  module `<project>` and its functions `<Project>$<name>`: `src/a.qk`'s
+  `define _icon()` and `src/b.qk`'s were one function — whichever came
+  last — called from both files (Quirk IDE's TESTING view drew the
+  Problems tree's badges through it). Now a project file is the module
+  `<project>.<path>` (`app.src.a`; the package's entry, `src/index.qk` or
+  `<name>.qk`, stays `<project>`: `use app` and `app.f()` as before) and
+  a user function links as `<Project>$<path>$<name>`; a closure's calls
+  prefer its enclosing function's module, as the function's own do.
+  `tools/check_same_names.sh` checks it (direct calls, closures, structs).
+
 ## [7.89.0] — 2026-12-02 — quick fixes in `quirk lsp`
 
 - **quirk-ls 0.10.0 — quick fixes** (`textDocument/codeAction`): a

@@ -2173,6 +2173,9 @@ std::string Sema::checkExpressionImpl(Node *node)
         FunctionNode lambdaStub;
         lambdaStub.name = "<lambda>";
         lambdaStub.returnType = "auto";
+        // (its module the enclosing function's: a call in it prefers that
+        // module's function, as the function's own calls do)
+        if (savedFn) { lambdaStub.moduleName = savedFn->moduleName; lambdaStub.filePath = savedFn->filePath; }
         currentFunctionNode = &lambdaStub;
         enterScope();
         for (const auto& p : lambda->params) {

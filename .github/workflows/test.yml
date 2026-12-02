@@ -230,6 +230,13 @@ jobs:
         # Two packages in site-packages/ with a Theme and a dark() each.
         run: tools/check_site_packages.sh
 
+      - name: Check same names in one project's files
+        working-directory: quirk-compiler
+        env:
+          QUIRK_HOME: ${{ github.workspace }}/quirk-compiler
+        # Two files of one project with a _name() and an Item each.
+        run: tools/check_same_names.sh
+
       - name: Check package discovery
         working-directory: quirk-compiler
         env:
@@ -399,6 +406,13 @@ jobs:
           QUIRK_HOME: ${{ github.workspace }}/quirk-compiler
         # Two packages in site-packages/ with a Theme and a dark() each.
         run: tools/check_site_packages.sh
+
+      - name: Check same names in one project's files
+        working-directory: quirk-compiler
+        env:
+          QUIRK_HOME: ${{ github.workspace }}/quirk-compiler
+        # Two files of one project with a _name() and an Item each.
+        run: tools/check_same_names.sh
 
       - name: Check package discovery
         working-directory: quirk-compiler

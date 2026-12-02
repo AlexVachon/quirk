@@ -714,7 +714,23 @@ std::string getModuleName(const std::string& path) {
         slashed.find("/packages/") != std::string::npos;
     if (!hasLayoutMarker) {
         std::string pkg = qpm::project_name_for_file(path);
-        if (!pkg.empty()) return pkg;
+        if (!pkg.empty()) {
+            // The package's entry (src/index.qk, <name>.qk...) is the module
+            // `<name>`; its other files are `<name>.<path>` (src/a.qk →
+            // `<name>.src.a`): one module for them all made two files' same-
+            // named functions one (Sema kept the last; its own-module
+            // preference had nothing to tell them apart by).
+            std::string tag = qpm::project_file_tag(path);          // ("src_editors_tabs")
+            std::string low = tag;
+            for (auto& ch : low) ch = (char)std::tolower((unsigned char)ch);
+            std::string name = pkg;
+            for (auto& ch : name) ch = (char)std::tolower((unsigned char)ch);
+            bool entry = low == "src_index" || low == name || low == name + "_index" || low == "src_" + name;
+            if (tag.empty() || entry) return pkg;
+            std::string rel = tag;
+            std::replace(rel.begin(), rel.end(), '_', '.');
+            return pkg + "." + rel;
+        }
     }
 
     std::string mod = path;

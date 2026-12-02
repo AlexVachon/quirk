@@ -70,7 +70,7 @@ static std::string self_binary();
 
 namespace qpm {
 
-constexpr const char* QUIRK_VERSION = "7.89.0";
+constexpr const char* QUIRK_VERSION = "7.90.0";
 
 namespace fs = std::filesystem;
 
@@ -776,6 +776,25 @@ static std::string project_name_for_file(const std::string& filePath) {
     if (first == "src" || first == m.name) return m.name;
     if (topLevelFile && rel.stem().string() == m.name) return m.name;
     return "";
+}
+
+// A file of a project (a `quirk.toml` above it) as a name part: its path
+// from the project's folder without the extension, '/' and anything not a
+// letter or digit as '_' ("src/editors/tabs.qk" → "src_editors_tabs");
+// "" for a file outside any project. User functions' linkage names carry
+// it, so two files' `define _icon()` are two functions (the project's name
+// alone made every file's `_icon` the same `Proj$_icon`: one replaced the other).
+static std::string project_file_tag(const std::string& filePath) {
+    fs::path root = find_project_root(filePath);
+    if (root.empty()) return "";
+    std::error_code ec;
+    fs::path rel = fs::relative(fs::absolute(filePath, ec), fs::absolute(root, ec), ec);
+    if (ec || rel.empty()) return "";
+    std::string s = rel.replace_extension().generic_string();
+    for (auto& c : s) {
+        if (!std::isalnum((unsigned char)c)) c = '_';
+    }
+    return s;
 }
 
 // Resolve a `use <name>` to a file inside a project rooted at a `quirk.toml`

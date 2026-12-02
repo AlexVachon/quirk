@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.89.0] — 2026-12-02 — quick fixes in `quirk lsp`
+
+- **quirk-ls 0.10.0 — quick fixes** (`textDocument/codeAction`): a
+  misspelt name gets "Change to 'count'" — the compiler's own suggestion,
+  else the names in reach and the builtins two letters or less away (no
+  keywords); a stdlib module used without its `use` (`fs.join(...)`) gets
+  "Add `use fs`", the line put after the file's last `use`. Editors with a
+  lightbulb (VS Code, Quirk IDE's Ctrl+.) offer them.
+
 ## [7.88.0] — 2026-12-01 — the debugger's output as it runs, no hovers in comments
 
 - **`quirk --debug` (`QUIRK_DBG_JSON=1`) shows the program's output as it

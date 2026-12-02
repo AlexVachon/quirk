@@ -202,13 +202,13 @@ STDLIB_TAG_sqlite ?= v1.1.0
 # ui v1.17.0: StatusBar lead item, PaletteItem separator, focused placeholders (v7.70.0).
 # ui v1.18.1: font weights, Button colours, previewed apps (QUIRK_UI_PREVIEW) (v7.72.0).
 # ui v1.19.0: split into one file per widget family; needs relative from-imports fixed (v7.74.0).
-STDLIB_TAG_ui ?= v1.24.0
+STDLIB_TAG_ui ?= v1.25.0
 # io v1.1.0: File.read_some / set_binary (a program talking over stdin: a language server), v7.80.0.
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls
 # (quirk-ls: the Quirk language server, `quirk lsp`), v7.81.0.
 STDLIB_TAG_lsp ?= v0.2.1
-STDLIB_TAG_ls ?= v0.10.0
+STDLIB_TAG_ls ?= v0.11.0
 STDLIB_TAG_web ?= v1.4.0
 STDLIB_TAG_live ?= v2.11.0
 

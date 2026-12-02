@@ -5,6 +5,19 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.91.0] — 2026-12-02 — italic tab titles; highlights in `quirk lsp`
+
+- **ui 1.25.0 — preview tabs' pieces.** `Tabs.italic` (`fn(i) -> Bool`):
+  that tab's title in the theme's "italic" face — measured in it too;
+  `Tabs.on_double_click(i)` and `TreeView.on_double_click(node)` (after
+  its `on_select`, which a double-click on the selected row doesn't call
+  again); the theme takes an "italic" weight (`use_family({"italic":
+  path})`, `set_weight("italic", font)`; none: the regular face). Quirk
+  IDE's preview tabs use them.
+- **quirk-ls 0.11.0 — highlights** (`textDocument/documentHighlight`):
+  the uses of the name at the cursor in its own file, which editors shade
+  as the cursor moves (VS Code, Quirk IDE).
+
 ## [7.90.0] — 2026-12-02 — a project's files keep their own functions
 
 - **Two files of one project with a same-named function each get their

@@ -5,6 +5,20 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.92.0] — 2026-12-02 — strings with zero bytes; lsp 0.3.0
+
+- **Strings holding binary data keep all of it.** `+`, `join`, `*` and
+  the compiler's `_str_join` copied with `strcpy` / `strcat` and measured
+  with `strlen`, so a String with a zero byte inside (`hex.decode`, a
+  socket's `recv`, a file read as bytes) was cut there:
+  `hex.decode("8100ff") + "A"` was one byte long. They go by the String's
+  length now, and `==`, `<`, `>` compare every byte (a prefix sorts
+  first). Probe p202.
+- **lsp 0.3.0.** `Client.on_request(method, params, reply)`: the server's
+  own requests answered by the caller — now or later, once (an error
+  too); `Client(env=)` added to the server's environment. Quirk IDE's
+  extensions run on it.
+
 ## [7.91.0] — 2026-12-02 — italic tab titles; highlights in `quirk lsp`
 
 - **ui 1.25.0 — preview tabs' pieces.** `Tabs.italic` (`fn(i) -> Bool`):

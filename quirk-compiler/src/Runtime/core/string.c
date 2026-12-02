@@ -533,6 +533,7 @@ void Core_String_String___del(String* self) {
 // ==========================================
 
 String* make_String_taking_ownership(char* raw_buffer);
+String* make_String_len(char* raw_buffer, int64_t len);
 String* make_String(const char* raw);
 
 // List/Map store integers as tagged pointers (inttoptr i32 -> i8*).
@@ -556,15 +557,15 @@ static inline String* quirk_ensure_string(String* val) {
 // `__mul` magic method dispatch on String * Int.
 String* Core_String_String___mul(String* self, int64_t n) {
     if (!self || !self->buffer || n <= 0) return make_String("");
-    size_t len = strlen(self->buffer);
+    size_t len = (size_t)self->length;               // (bytes: a zero byte is kept)
     if (len == 0) return make_String("");
     size_t total = len * (size_t)n;
-    char* buf = (char*)GC_malloc(total + 1);
-    for (int i = 0; i < n; i++) {
+    char* buf = (char*)GC_malloc_atomic(total + 1);
+    for (int64_t i = 0; i < n; i++) {
         memcpy(buf + i * len, self->buffer, len);
     }
     buf[total] = '\0';
-    return make_String_taking_ownership(buf);
+    return make_String_len(buf, (int64_t)total);
 }
 
 // `x = x + e` / `x += e` for a String variable (compiler 7.15.0).
@@ -613,13 +614,17 @@ String* Core_String_String___add(String* self, String* other) {
     other = quirk_ensure_string(other);
     if (!self || !other)
         return make_String("");
-    int64_t new_len = self->length + other->length;
-    char* raw = (char*)malloc(new_len + 1);
+    // By length, not strcpy / strcat: a String may hold binary data with zero
+    // bytes (hex.decode, a socket's recv), and the result keeps all of it.
+    int64_t a = self->buffer ? self->length : 0, b = other->buffer ? other->length : 0;
+    int64_t new_len = a + b;
+    char* raw = (char*)GC_malloc_atomic((size_t)new_len + 1);
     if (!raw)
         return NULL;
-    strcpy(raw, self->buffer);
-    strcat(raw, other->buffer);
-    return make_String_taking_ownership(raw);
+    if (a > 0) memcpy(raw, self->buffer, (size_t)a);
+    if (b > 0) memcpy(raw + a, other->buffer, (size_t)b);
+    raw[new_len] = '\0';
+    return make_String_len(raw, new_len);
 }
 
 int Core_String_String___eq(String* self, String* other) {
@@ -627,7 +632,8 @@ int Core_String_String___eq(String* self, String* other) {
         return self == other;
     if (self->length != other->length)
         return 0;
-    return strcmp(self->buffer, other->buffer) == 0;
+    if (self->length == 0) return 1;
+    return memcmp(self->buffer, other->buffer, (size_t)self->length) == 0;
 }
 
 // Lexicographic comparisons. Until these existed, codegen fell back to
@@ -638,8 +644,12 @@ static int Core_String__cmp(String* self, String* other) {
     if (!self && !other) return 0;
     if (!self) return -1;
     if (!other) return 1;
-    return strcmp(self->buffer ? self->buffer : "",
-                  other->buffer ? other->buffer : "");
+    // Bytes, by length (a zero byte compares as itself); a prefix sorts first.
+    int64_t a = self->buffer ? self->length : 0, b = other->buffer ? other->length : 0;
+    int64_t n = a < b ? a : b;
+    int c = n > 0 ? memcmp(self->buffer, other->buffer, (size_t)n) : 0;
+    if (c != 0) return c;
+    return a < b ? -1 : (a > b ? 1 : 0);
 }
 
 int Core_String_String___lt(String* self, String* other) { return Core_String__cmp(self, other) <  0; }
@@ -1191,7 +1201,7 @@ String* Core_String_String_join(String* self, List* items) {
     // every non-Int item was a String*, which SIGSEGV'd on heap-
     // tagged Doubles passed to `print([1.5, 2.5])`.
     String** rendered = (String**)GC_malloc(items->size * sizeof(String*));   // pointers: scanned
-    int total_len = 0;
+    int64_t total_len = 0;
     for (int i = 0; i < items->size; i++) {
         rendered[i] = quirk_opaque_to_string(items->data[i]);
         if (rendered[i] && rendered[i]->buffer)
@@ -1215,7 +1225,7 @@ String* Core_String_String_join(String* self, List* items) {
     }
     *ptr = '\0';
     free(rendered);
-    return make_String_taking_ownership(result);
+    return make_String_len(result, total_len);          // (its length: zero bytes inside kept)
 }
 
 // Pad `self` to `width` characters with the first character of `pad`
@@ -1619,7 +1629,7 @@ int64_t Core_String_String_length(String* self) {
 // concatenation. Used by selfhost's codegen to flatten its
 // `out: List<String>` accumulator without the O(N²) growth
 // of repeated `+`. Walks the list twice: once to sum
-// lengths, once to copy each piece via strcat into a
+// lengths, once to copy each piece (by length: zero bytes kept) into a
 // freshly-allocated buffer.
 extern int64_t Core_Collections_List_List_length(List* self);
 extern void* Core_Collections_List_List___get(List* self, int64_t index);
@@ -1630,16 +1640,20 @@ String* Core_String__str_join(List* parts) {
     size_t total = 0;
     for (int i = 0; i < n; i++) {
         String* s = (String*)Core_Collections_List_List___get(parts, i);
-        if (s && s->buffer) total += strlen(s->buffer);
+        if (s && s->buffer) total += (size_t)s->length;
     }
-    char* buf = (char*)GC_malloc(total + 1);
+    char* buf = (char*)GC_malloc_atomic(total + 1);
     if (!buf) return make_String("");
-    buf[0] = '\0';
+    size_t at = 0;
     for (int i = 0; i < n; i++) {
         String* s = (String*)Core_Collections_List_List___get(parts, i);
-        if (s && s->buffer) strcat(buf, s->buffer);
+        if (s && s->buffer && s->length > 0) {
+            memcpy(buf + at, s->buffer, (size_t)s->length);
+            at += (size_t)s->length;
+        }
     }
-    return make_String_taking_ownership(buf);
+    buf[at] = '\0';
+    return make_String_len(buf, (int64_t)at);
 }
 
 void* quirk_int_to_opaque(int64_t v);

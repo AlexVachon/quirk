@@ -158,7 +158,7 @@ class BuiltinGen {
     }
 
     // _str_join(parts: List<String>) -> String — single-pass
-    // sum-strlen + malloc + strcat over the list elements.
+    // sum of lengths + one buffer, copied by length (zero bytes kept).
     // Both compilers expose this; C++ side forwards to the
     // runtime helper `Core_String__str_join` (which uses
     // the List/String C ABI directly).

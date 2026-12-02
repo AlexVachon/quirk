@@ -1,0 +1,28 @@
+// Strings holding binary data (hex.decode, a socket's recv) with zero bytes
+// (7.92.0): `+`, `join`, `_str_join`, `*` stopped at the first zero byte
+// (strcpy / strcat / strlen), and `==` / `<` compared only up to it. They
+// go by the String's length now.
+use encoding.hex
+
+define fail(msg: String) -> void { print("FAIL: " + msg) }
+
+define main() -> void {
+    b := hex.decode("8100ff")
+    if hex.encode(b + hex.decode("0041")) != "8100ff0041" { fail("+ after a zero byte") }
+    if hex.encode("x" + b) != "788100ff" { fail("+ with a zero byte on the right") }
+    if hex.encode("".join([b, b])) != "8100ff8100ff" { fail("join") }
+    if hex.encode(", ".join([b, "z"])) != "8100ff2c207a" { fail("join with a separator") }
+    if hex.encode(b * 3) != "8100ff8100ff8100ff" { fail("repeat") }
+    s := ""
+    for i: Int in 0..3 { s = s + b }
+    if hex.encode(s) != "8100ff8100ff8100ff" { fail("appended in a loop") }
+    parts := []
+    for i: Int in 0..2 { parts.append(hex.decode("00")) }
+    if hex.encode("".join(parts)) != "0000" { fail("only zero bytes") }
+    if b + "a" == b + "b" { fail("== past a zero byte") }
+    if not (b + "a" == b + "a") { fail("== equal") }
+    if not (hex.decode("0001") < hex.decode("0002")) { fail("< past a zero byte") }
+    if not ("ab" < "abc") or not ("b" > "abc") { fail("< text") }
+    if "plain " + "text" != "plain text" or "-".join(["x", "y"]) != "x-y" or "ab" * 2 != "abab" { fail("text") }
+    print("ok")
+}

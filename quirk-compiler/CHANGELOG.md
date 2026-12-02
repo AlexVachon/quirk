@@ -5,6 +5,26 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.93.0] — 2026-12-02 — bitwise operators
+
+- **Bitwise operators on Int.** `a & b`, `a | b`, `a ^ b`, `~a`,
+  `a << n`, `a >> n`, and the compound `&=` `|=` `^=` `<<=` `>>=` (`^`
+  was a parse error). They're 64-bit; `>>` keeps the sign (arithmetic, as
+  in Python). A shift by 64 or more gives 0 (or -1 for a negative
+  `x >> n`); a negative count throws ValueError. Precedence is Python's:
+  looser than `+` / `-`, tighter than comparisons, so `x & 1 == 0` is
+  `(x & 1) == 0`; shifts bind tightest, then `&`, `^`, `|`. `~` binds
+  like unary minus. Untyped operands (List elements, Map values) are read
+  as Ints.
+- **`&` `|` `^` on two Bools** give a Bool, with both sides evaluated (no
+  short-circuit, unlike `and` / `or`).
+- **Overloads:** `__and__`, `__or__`, `__xor__`, `__lshift__`,
+  `__rshift__`, `__invert__` on a struct.
+- **`|` between a match arm's patterns:** `case 1 | 2 =>`, as `,` already
+  did (`case Int | String =>` type matches unchanged).
+- The VS Code grammar colours them (`keyword.operator.bitwise`). Probe
+  p203.
+
 ## [7.92.0] — 2026-12-02 — strings with zero bytes; lsp 0.3.0
 
 - **Strings holding binary data keep all of it.** `+`, `join`, `*` and

@@ -1516,8 +1516,7 @@ void Sema::checkVarDecl(VarDeclNode *node)
     lastNode = node;
 
     // Const mutation check: direct rebind AND index/member mutation on a const binding.
-    if (node->op == "=" || node->op == "+=" || node->op == "-=" ||
-        node->op == "*=" || node->op == "/=") {
+    if (node->op != ":=") {
         // Extract the root variable name from whatever LHS shape we have:
         //   m = ...          → LiteralNode("m")
         //   m["k"] = ...     → BinaryOpNode("[]", LiteralNode("m"), ...)
@@ -2285,6 +2284,22 @@ std::string Sema::checkBinaryOp(BinaryOpNode *node)
         return "Bool";
     }
 
+    // Bitwise not (7.93.0): on Int, or a struct with `__invert__`.
+    if (node->op == "~")
+    {
+        std::string t = checkExpression(node->left.get());
+        if (t == "Int" || t == "int" || t.empty() || t == "Any" || t == "auto" ||
+            t == "void" || isGenericParam(t))
+            return "Int";
+        if (structRegistry.count(t)) {
+            if (FunctionNode* fn = findMethod(t, t + "___invert"))
+                return fn->returnType;
+        }
+        fatalError("'~' operand must be 'Int', got '" + t + "'",
+                   node->line, node->col, node->filePath);
+        return "Int";
+    }
+
     if (node->op == "?")
     {
         checkExpression(node->left.get());
@@ -2472,6 +2487,11 @@ std::string Sema::checkBinaryOp(BinaryOpNode *node)
         else if (node->op == "<=") magic = "__le";
         else if (node->op == ">")  magic = "__gt";
         else if (node->op == ">=") magic = "__ge";
+        else if (node->op == "&")  magic = "__and";
+        else if (node->op == "|")  magic = "__or";
+        else if (node->op == "^")  magic = "__xor";
+        else if (node->op == "<<") magic = "__lshift";
+        else if (node->op == ">>") magic = "__rshift";
 
         if (!magic.empty())
         {
@@ -2538,6 +2558,27 @@ std::string Sema::checkBinaryOp(BinaryOpNode *node)
         // is intentionally rejected (use `.value` if you want the int).
         return false;
     };
+
+    // Bitwise (7.93.0): Int with Int; `&` `|` `^` also Bool with Bool
+    // (no short-circuit, both sides evaluated). A struct operand uses its
+    // `__and__` / `__or__` / … overload above.
+    if (node->op == "&" || node->op == "|" || node->op == "^" ||
+        node->op == "<<" || node->op == ">>")
+    {
+        auto isInt = [](const std::string& t) { return t == "Int" || t == "int"; };
+        auto isBool = [](const std::string& t) { return t == "Bool" || t == "bool"; };
+        bool shift = node->op == "<<" || node->op == ">>";
+        if (!shift && isBool(lType) && isBool(rType)) return "Bool";
+        if ((isInt(lType) || isUnknown(lType)) && (isInt(rType) || isUnknown(rType))) {
+            return "Int";
+        }
+        if (!shift && ((isBool(lType) && isUnknown(rType)) || (isUnknown(lType) && isBool(rType))))
+            return "Bool";
+        fatalError("operator '" + node->op + "' incompatible types: '" + lType + "' and '" +
+                   rType + "' (bitwise operators take Int" + (shift ? "" : ", or Bool with Bool") + ")",
+                   node->line, node->col, node->filePath);
+        return "Int";
+    }
 
     if (node->op == "+")
     {

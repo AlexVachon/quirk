@@ -369,7 +369,8 @@ static bool canStartTernaryExpr(TokenType t) {
            t == TokenType::QUIRK_NULL     || t == TokenType::SUPER          ||
            t == TokenType::IDENTIFIER     || t == TokenType::NOT            ||
            t == TokenType::MINUS          || t == TokenType::LBRACKET       ||
-           t == TokenType::LPAREN         || t == TokenType::FN;
+           t == TokenType::LPAREN         || t == TokenType::FN             ||
+           t == TokenType::TILDE;
     // LBRACE excluded: avoids ambiguity with block `{` in `if cond? { ... }`
 }
 
@@ -392,6 +393,17 @@ int getPrecedence(TokenType type) {
         case TokenType::IS:
         case TokenType::IN:
             return 10;
+        // Bitwise (7.93.0): looser than arithmetic, tighter than
+        // comparisons, as in Python — `x & 1 == 0` is `(x & 1) == 0`.
+        case TokenType::PIPE:
+            return 12;
+        case TokenType::CARET:
+            return 13;
+        case TokenType::AMPERSAND:
+            return 14;
+        case TokenType::LSHIFT:
+        case TokenType::RSHIFT:
+            return 16;
         case TokenType::PLUS:
         case TokenType::MINUS:
             return 20;
@@ -462,6 +474,10 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
         auto operand = parseExpression(7);
         left =
             std::make_unique<BinaryOpNode>("not", std::move(operand), nullptr);
+    } else if (t.type == TokenType::TILDE) {
+        // Bitwise not binds like unary minus: `~x.f()` is `~(x.f())`.
+        auto operand = parseExpression(35);
+        left = std::make_unique<BinaryOpNode>("~", std::move(operand), nullptr);
     } else if (t.type == TokenType::MINUS) {
         // The operand takes its member access, calls and indexing (40 / 50)
         // before the minus applies, but not `as` (35) or `*` (30): `-a.b()`
@@ -723,6 +739,10 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
         // Python-style ternary `val if cond else other`: only infix on same line
         if (type == TokenType::IF && pos > 0 && tokens[pos].line != tokens[pos - 1].line)
             next_prec = 0;
+        // In a match arm's value patterns `|` separates alternatives
+        // (`case 1 | 2 =>`), it isn't bitwise or.
+        if (type == TokenType::PIPE && inPattern)
+            next_prec = 0;
         if (next_prec <= min_precedence)
             break;
 
@@ -905,6 +925,8 @@ bool Parser::rewriteAssert() {
         case TokenType::DOT: case TokenType::ASSIGN: case TokenType::ASSIGN_INIT:
         case TokenType::COLON: case TokenType::PLUS_ASSIGN: case TokenType::MINUS_ASSIGN:
         case TokenType::STAR_ASSIGN: case TokenType::SLASH_ASSIGN: case TokenType::PERCENT_ASSIGN:
+        case TokenType::AMP_ASSIGN: case TokenType::PIPE_ASSIGN: case TokenType::CARET_ASSIGN:
+        case TokenType::LSHIFT_ASSIGN: case TokenType::RSHIFT_ASSIGN:
         case TokenType::RBRACE: case TokenType::SEMICOLON: case TokenType::EOF_TOKEN:
             return false;
         default: break;
@@ -1316,7 +1338,9 @@ std::unique_ptr<Node> Parser::parseStatementImpl() {
                 (t == TokenType::ASSIGN_INIT || t == TokenType::ASSIGN ||
                  t == TokenType::MINUS_ASSIGN || t == TokenType::PLUS_ASSIGN ||
                  t == TokenType::STAR_ASSIGN || t == TokenType::SLASH_ASSIGN ||
-                 t == TokenType::PERCENT_ASSIGN)) {
+                 t == TokenType::PERCENT_ASSIGN || t == TokenType::AMP_ASSIGN ||
+                 t == TokenType::PIPE_ASSIGN || t == TokenType::CARET_ASSIGN ||
+                 t == TokenType::LSHIFT_ASSIGN || t == TokenType::RSHIFT_ASSIGN)) {
                 isAssignment = true;
                 break;
             }
@@ -2521,8 +2545,11 @@ std::unique_ptr<Node> Parser::parseMatch() {
             }
         } else {
             do {
+                bool wasInPattern = inPattern;
+                inPattern = true;
                 arm.patterns.push_back(parseExpression(2));
-            } while (match(TokenType::COMMA));
+                inPattern = wasInPattern;
+            } while (match(TokenType::COMMA) || match(TokenType::PIPE));
             // Single bare lowercase identifier: `case x` — interpret as a
             // binding wildcard rather than equality against a named value.
             // This is the standard pattern-matching shape from Python /

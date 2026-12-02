@@ -329,6 +329,18 @@ Token Lexer::nextToken()
         advance(); advance();
         return {TokenType::PERCENT_ASSIGN, "%=", startLine, startCol};
     }
+    if (c == '&' && peek(1) == '=') {
+        advance(); advance();
+        return {TokenType::AMP_ASSIGN, "&=", startLine, startCol};
+    }
+    if (c == '|' && peek(1) == '=') {
+        advance(); advance();
+        return {TokenType::PIPE_ASSIGN, "|=", startLine, startCol};
+    }
+    if (c == '^' && peek(1) == '=') {
+        advance(); advance();
+        return {TokenType::CARET_ASSIGN, "^=", startLine, startCol};
+    }
 
     // 6. Comments
     if (c == '/' && peek(1) == '/') {
@@ -339,11 +351,15 @@ Token Lexer::nextToken()
 
     // Comparison Operators
     if (c == '>') {
+        if (peek(1) == '>' && peek(2) == '=') { advance(); advance(); advance(); return {TokenType::RSHIFT_ASSIGN, ">>=", startLine, startCol}; }
+        if (peek(1) == '>') { advance(); advance(); return {TokenType::RSHIFT, ">>", startLine, startCol}; }
         if (peek(1) == '=') { advance(); advance(); return {TokenType::GREATER_EQUAL, ">=", startLine, startCol}; }
         advance();
         return {TokenType::GREATER, ">", startLine, startCol};
     }
     if (c == '<') {
+        if (peek(1) == '<' && peek(2) == '=') { advance(); advance(); advance(); return {TokenType::LSHIFT_ASSIGN, "<<=", startLine, startCol}; }
+        if (peek(1) == '<') { advance(); advance(); return {TokenType::LSHIFT, "<<", startLine, startCol}; }
         if (peek(1) == '=') { advance(); advance(); return {TokenType::LESS_EQUAL, "<=", startLine, startCol}; }
         advance();
         return {TokenType::LESS, "<", startLine, startCol};
@@ -377,6 +393,8 @@ Token Lexer::nextToken()
     case '&':  return {TokenType::AMPERSAND,  "&", startLine, startCol};
     case '|':  return {TokenType::PIPE,       "|", startLine, startCol};
     case '?':  return {TokenType::QUESTION,   "?", startLine, startCol};
+    case '^':  return {TokenType::CARET,      "^", startLine, startCol};
+    case '~':  return {TokenType::TILDE,      "~", startLine, startCol};
     default:   return {TokenType::ERROR, std::string(1, c), startLine, startCol};
     }
 }

@@ -88,6 +88,15 @@ enum class TokenType {
     STAR_ASSIGN,
     SLASH_ASSIGN,
     PERCENT_ASSIGN,  // %=
+    CARET,           // ^  (bitwise xor)
+    TILDE,           // ~  (bitwise not)
+    LSHIFT,          // <<
+    RSHIFT,          // >>
+    AMP_ASSIGN,      // &=
+    PIPE_ASSIGN,     // |=
+    CARET_ASSIGN,    // ^=
+    LSHIFT_ASSIGN,   // <<=
+    RSHIFT_ASSIGN,   // >>=
 
     ELLIPSIS,
     TRIPLE_MINUS,

@@ -1,0 +1,73 @@
+// Bitwise operators (7.93.0): `&` `|` `^` `~` `<<` `>>` on Int, the compound
+// `&=` `|=` `^=` `<<=` `>>=`, `&` `|` `^` on two Bools, `__and__` … overloads,
+// and `|` between a match arm's patterns. `^` was a parse error before.
+
+define fail(msg: String) -> void { print("FAIL: " + msg) }
+
+struct Flags {
+    bits: Int
+    define __or__(self, other: Flags) -> Flags { return Flags(self.bits | other.bits) }
+    define __and__(self, other: Flags) -> Flags { return Flags(self.bits & other.bits) }
+    define __invert__(self) -> Flags { return Flags(~self.bits & 15) }
+}
+
+define kind(n: Int) -> String {
+    match n {
+        case 1 | 2 => { return "small" }
+        case 3, 4 | 5 => { return "medium" }
+        case _ => { return "big" }
+    }
+}
+
+define main() -> void {
+    if (12 & 10) != 8 { fail("&") }
+    if (12 | 10) != 14 { fail("|") }
+    if (12 ^ 10) != 6 { fail("^") }
+    if ~0 != -1 or ~5 != -6 { fail("~") }
+    if 1 << 10 != 1024 or 1 << 40 != 1099511627776 { fail("<<") }
+    if 1024 >> 3 != 128 or -16 >> 2 != -4 { fail(">>") }
+    if 1 << 64 != 0 or 5 >> 70 != 0 or -5 >> 70 != -1 { fail("shift past 63") }
+
+    // Precedence as in Python: shifts > & > ^ > | > comparisons.
+    x := 6
+    if x & 1 == 0 { } else { fail("& binds tighter than ==") }
+    if (1 | 2 ^ 3 & 1) != 3 { fail("| ^ & precedence") }
+    if 1 + 1 << 2 != 8 { fail("+ before <<") }
+    if -x & 0xff != 250 { fail("unary minus before &") }
+
+    // Compound assignment.
+    v := 0
+    v |= 5
+    v &= 4
+    v ^= 6
+    v <<= 3
+    v >>= 1
+    if v != 8 { fail("compound: " + str(v)) }
+
+    // A hex byte's nibbles, the case that needed them.
+    b := 0xa7
+    if b >> 4 != 10 or b & 0x0f != 7 { fail("nibbles") }
+
+    // Bool with Bool: no short-circuit, a Bool result.
+    t := true
+    f := false
+    if (t & f) or not (t | f) or not (t ^ f) or (t ^ t) { fail("Bool ops") }
+
+    // Untyped operands (List elements).
+    xs := [12, 10]
+    if (xs[0] & xs[1]) != 8 or (xs[0] ^ 3) != 15 or ~xs[1] != -11 { fail("untyped") }
+
+    // Overloads.
+    a := Flags(3)
+    c := Flags(5)
+    if (a | c).bits != 7 or (a & c).bits != 1 or (~a).bits != 12 { fail("overloads") }
+
+    if kind(2) != "small" or kind(5) != "medium" or kind(9) != "big" { fail("match |") }
+
+    try {
+        n := -1
+        y := 1 << n
+        fail("negative shift: " + str(y))
+    } catch (e: ValueError) { }
+    print("ok")
+}

@@ -338,7 +338,11 @@
       "patterns": [
         {
           "name": "keyword.operator.assignment.quirk",
-          "match": "(:=|\\+=|-=|\\*=|/=|%=|=)"
+          "match": "(:=|\\+=|-=|\\*=|/=|%=|&=|\\|=|\\^=|<<=|>>=|=)"
+        },
+        {
+          "name": "keyword.operator.bitwise.quirk",
+          "match": "(<<|>>|&|\\||\\^|~)"
         },
         {
           "name": "keyword.operator.arithmetic.quirk",

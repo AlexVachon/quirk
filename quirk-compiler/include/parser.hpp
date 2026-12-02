@@ -34,6 +34,7 @@ class Parser {
     std::string filePath;
     int pos = 0;
     int lambdaCount = 0;
+    bool inPattern = false;  // parsing a match arm's value patterns: `|` separates them
 
     std::vector<std::unique_ptr<Node>> extraNodes;
     std::shared_ptr<std::string> sourceCopy;   // shared by this file's GenericTemplates

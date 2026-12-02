@@ -109,8 +109,86 @@ class MathGen {
         return phi;
     }
 
+    static bool isBitwiseOp(const std::string& op) {
+        return op == "&" || op == "|" || op == "^" || op == "<<" || op == ">>";
+    }
+
+    // An untyped (i8*) operand of a bitwise op, decoded as an Int.
+    Value* bitwiseOperand(Value* v) {
+        Type* i64 = Type::getInt64Ty(Context);
+        if (v->getType() == Type::getInt8PtrTy(Context)) {
+            if (!TheModule) return Builder.CreatePtrToInt(v, i64, "bit_unbox");
+            v = quirk::decodeUntypedInt(Context, TheModule, Builder, v);
+        }
+        if (v->getType()->isIntegerTy(1)) return Builder.CreateZExt(v, i64, "bit_zext");
+        if (v->getType()->isIntegerTy() && !v->getType()->isIntegerTy(64))
+            return Builder.CreateSExt(v, i64, "bit_sext");
+        return v;
+    }
+
+    // `~x` (7.93.0): every bit of the Int flipped, `~x == -x - 1`.
+    Value* generateBitNot(Value* v) {
+        if (!v) return nullptr;
+        return Builder.CreateNot(bitwiseOperand(v), "bit_not");
+    }
+
+    // `&` `|` `^` `<<` `>>` (7.93.0). Bool with Bool stays a Bool (both
+    // sides evaluated); everything else is 64-bit Int math. `>>` is an
+    // arithmetic shift (keeps the sign, as in Python). A shift by 64 or
+    // more gives 0 (or -1 for a negative `x >> n`); a negative count
+    // throws ValueError — LLVM's shl / ashr are undefined past 63.
+    Value* generateBitwiseOp(const std::string& op, Value* L, Value* R) {
+        Type* i1 = Type::getInt1Ty(Context);
+        Type* i8p = Type::getInt8PtrTy(Context);
+        bool shift = op == "<<" || op == ">>";
+        if (!shift && (L->getType() == i1 || R->getType() == i1)) {
+            auto toI1 = [&](Value* v) -> Value* {
+                if (v->getType() == i1) return v;
+                if (v->getType() == i8p) v = bitwiseOperand(v);
+                if (v->getType()->isIntegerTy()) return Builder.CreateICmpNE(v, ConstantInt::get(v->getType(), 0), "bit_bool");
+                return toBool(v);
+            };
+            // Bool with Bool (or an untyped side): a Bool result.
+            if ((L->getType() == i1 || L->getType() == i8p) && (R->getType() == i1 || R->getType() == i8p)) {
+                Value* a = toI1(L); Value* b = toI1(R);
+                if (op == "&") return Builder.CreateAnd(a, b, "bool_and");
+                if (op == "|") return Builder.CreateOr(a, b, "bool_or");
+                return Builder.CreateXor(a, b, "bool_xor");
+            }
+        }
+        L = bitwiseOperand(L);
+        R = bitwiseOperand(R);
+        if (!L->getType()->isIntegerTy() || !R->getType()->isIntegerTy()) return nullptr;
+        if (op == "&") return Builder.CreateAnd(L, R, "bit_and");
+        if (op == "|") return Builder.CreateOr(L, R, "bit_or");
+        if (op == "^") return Builder.CreateXor(L, R, "bit_xor");
+
+        Type* i64 = Type::getInt64Ty(Context);
+        Function* parent = Builder.GetInsertBlock()->getParent();
+        Module* mod = Builder.GetInsertBlock()->getModule();
+        Value* neg = Builder.CreateICmpSLT(R, ConstantInt::get(i64, 0), "shift_neg");
+        BasicBlock* throwBB = BasicBlock::Create(Context, "shift_negative", parent);
+        BasicBlock* okBB = BasicBlock::Create(Context, "shift_ok", parent);
+        Builder.CreateCondBr(neg, throwBB, okBB);
+        Builder.SetInsertPoint(throwBB);
+        FunctionCallee thrower = mod->getOrInsertFunction("quirk_throw_exception",
+            Type::getVoidTy(Context), i8p, i8p);
+        Builder.CreateCall(thrower, {Builder.CreateGlobalStringPtr("ValueError"),
+                                     Builder.CreateGlobalStringPtr("negative shift count")});
+        Builder.CreateUnreachable();
+        Builder.SetInsertPoint(okBB);
+        Value* big = Builder.CreateICmpSGE(R, ConstantInt::get(i64, 64), "shift_big");
+        Value* n = Builder.CreateSelect(big, ConstantInt::get(i64, 63), R, "shift_n");
+        if (op == "<<") {
+            Value* v = Builder.CreateShl(L, n, "shl");
+            return Builder.CreateSelect(big, ConstantInt::get(i64, 0), v, "shl_res");
+        }
+        return Builder.CreateAShr(L, n, "ashr");  // past 63 the sign fills every bit
+    }
+
     Value* generateBinaryOp(std::string op, Value* L, Value* R) {
         if (!L || !R) return nullptr;
+        if (isBitwiseOp(op)) return generateBitwiseOp(op, L, R);
 
         // Unbox i8* for arithmetic / numeric comparisons. Two encodings
         // can show up:

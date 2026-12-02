@@ -4802,6 +4802,8 @@ class LLVMCodegen {
             if (op == "*=") return mathGen->generateBinaryOp("*", wasVal, newVal);
             if (op == "/=") return mathGen->generateBinaryOp("/", wasVal, newVal);
             if (op == "%=") return mathGen->generateBinaryOp("%", wasVal, newVal);
+            if (op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>=")
+                return mathGen->generateBinaryOp(op.substr(0, op.size() - 1), wasVal, newVal);
             return newVal;
         };
         // -------------------------------------------------------------------------------
@@ -5777,6 +5779,30 @@ Value* LLVMCodegen::handleExpression(Node* node) {
     }
     if (auto binOp = dynamic_cast<BinaryOpNode*>(node)) {
         if (binOp->op == "not") return mathGen->generateNot(handleExpression(binOp->left.get()));
+        if (binOp->op == "~") {
+            Value* v = handleExpression(binOp->left.get());
+            if (!v) return nullptr;
+            // A struct with `__invert__`: call it.
+            if (v->getType()->isPointerTy() && v->getType()->getPointerElementType()->isStructTy()) {
+                std::string sName = cast<StructType>(v->getType()->getPointerElementType())->getName().str();
+                if (sName.find("struct.") == 0) sName = sName.substr(7);
+                Function* fn = nullptr;
+                auto sIt = structMethodNodes.find(sName);
+                if (sIt != structMethodNodes.end()) {
+                    auto mIt = sIt->second.find("__invert");
+                    if (mIt != sIt->second.end() && !mIt->second->linkageName.empty())
+                        fn = TheModule->getFunction(mIt->second->linkageName);
+                }
+                if (!fn) fn = TheModule->getFunction(sName + "___invert");
+                if (fn && fn->arg_size() >= 1) {
+                    Value* self = v;
+                    Type* want = fn->getFunctionType()->getParamType(0);
+                    if (self->getType() != want) self = Builder.CreateBitCast(self, want);
+                    return Builder.CreateCall(fn, {self}, "invert_result");
+                }
+            }
+            return mathGen->generateBitNot(v);
+        }
 
         // Postfix `?` — null/zero check: true when value is not null/zero
         if (binOp->op == "?") {
@@ -6205,6 +6231,8 @@ Value* LLVMCodegen::handleExpression(Node* node) {
                 {"+",  "___add"}, {"-",  "___sub"}, {"*",  "___mul"}, {"/",  "___div"},
                 {"==", "___eq"},  {"!=", "___ne"},  {"<",  "___lt"},  {">",  "___gt"},
                 {"<=", "___le"},  {">=", "___ge"},
+                {"&",  "___and"}, {"|",  "___or"},  {"^",  "___xor"},
+                {"<<", "___lshift"}, {">>", "___rshift"},
             };
             auto it = opMethods.find(binOp->op);
             if (it != opMethods.end()) {
@@ -6572,7 +6600,7 @@ Value* LLVMCodegen::handleExpression(Node* node) {
             return v->getType()->isPointerTy() && v->getType()->getPointerElementType()->isStructTy();
         };
         if ((binOp->op == "+" || binOp->op == "-" || binOp->op == "*" ||
-             binOp->op == "/" || binOp->op == "%") && L && R &&
+             binOp->op == "/" || binOp->op == "%" || MathGen::isBitwiseOp(binOp->op)) && L && R &&
             (isStructPtr(L) || isStructPtr(R))) {
             auto tyName = [&](Type* t) -> std::string {
                 if (t->isIntegerTy(1)) return "Bool";

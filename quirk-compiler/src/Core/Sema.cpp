@@ -163,7 +163,7 @@ bool Sema::monoConcreteType(const std::string& t) const {
         t.rfind("MODULE$", 0) == 0) return false;
     static const std::set<std::string> builtins = {
         "Int", "Double", "Bool", "Char", "String", "List", "Map", "Set",
-        "Queue", "Tuple", "Callable", "File"};
+        "Queue", "Bytes", "Tuple", "Callable", "File"};
     if (builtins.count(t)) return true;
     if (enumRegistry.count(t)) return true;
     auto it = structRegistry.find(t);
@@ -2211,6 +2211,7 @@ std::string Sema::checkExpressionImpl(Node *node)
         if (sl->end)   checkExpression(sl->end.get());
         if (objType == "String") return "String";
         if (objType == "List")   return "List";
+        if (objType == "Bytes")  return "Bytes";
         fatalError("slice '[:]' not supported on type '" + objType + "'",
                    sl->line, sl->col, sl->filePath);
     }
@@ -3735,7 +3736,7 @@ std::string Sema::checkMapLiteral(MapLiteralNode *node)
 static bool isKnownType(const std::string& t) {
     static const std::set<std::string> known = {
         "Int","Double","Bool","Char","String","Any","void","List","Map","Tuple",
-        "Set","Queue","File","Callable","Task","auto","unknown",
+        "Set","Queue","Bytes","File","Callable","Task","auto","unknown",
         "int","double","bool","char","string","cstring",
         "Null","null"
     };
@@ -3749,7 +3750,7 @@ std::string Sema::listElemStruct(const std::string& t) const {
     const std::string& e = args[0];
     static const std::set<std::string> builtin = {
         "Int","Double","Bool","Char","String","Any","List","Map","Set","Queue",
-        "Tuple","Callable","Type","File","Null"};
+        "Bytes","Tuple","Callable","Type","File","Null"};
     if (builtin.count(e) || e.find('[') != std::string::npos) return "";
     auto it = structRegistry.find(e);
     if (it == structRegistry.end() || !it->second->typeParams.empty() ||
@@ -4094,7 +4095,7 @@ std::string Sema::resolveVariable(const std::string &name, Node* at)
 std::string Sema::dynamicFieldType(const std::string &field)
 {
     static const std::set<std::string> runtimeTypes = {
-        "String", "List", "Map", "Set", "Queue", "Tuple", "Any", "File", "Callable", "Task"};
+        "String", "List", "Map", "Set", "Queue", "Bytes", "Tuple", "Any", "File", "Callable", "Task"};
     std::set<std::string> fieldTypes;
     for (const auto& [sName, sNode] : structRegistry) {
         if (runtimeTypes.count(sName)) continue;

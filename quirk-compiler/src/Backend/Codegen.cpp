@@ -553,7 +553,7 @@ class LLVMCodegen {
                     if (!ec && !r.empty() && r.rfind("..", 0) != 0) structFiles[s->name] = r;
                 }
                 static const std::set<std::string> builtinTypes = {
-                    "String", "List", "Map", "Set", "Queue", "Tuple", "Callable", "File", "Any"};
+                    "String", "List", "Map", "Set", "Queue", "Bytes", "Tuple", "Callable", "File", "Any"};
                 // Not the built-in types (`Int.parse(...)` names the type).
                 bool core = s->moduleName.rfind("typing", 0) == 0 || s->moduleName.rfind("core", 0) == 0;
                 if (s->typeParams.empty() && !builtinTypes.count(s->name) && !core)
@@ -5886,7 +5886,14 @@ Value* LLVMCodegen::handleExpression(Node* node) {
                 isString = true;
             }
 
-            if (isSet) {
+            bool isBytes = StructTypes.count("Bytes") &&
+                coll->getType() == PointerType::getUnqual(StructTypes["Bytes"]);
+            if (isBytes) {
+                // `byte in b` / `run in b` → Bytes.contains(b, elem_i8)
+                FunctionCallee cFn = TheModule->getOrInsertFunction("Core_Collections_Bytes_Bytes_contains",
+                    Type::getInt32Ty(Context), coll->getType(), i8PtrTy);
+                result = Builder.CreateCall(cFn, {coll, elemI8}, "in_result");
+            } else if (isSet) {
                 // `elem in set` → Set.has(set, elem_i8)
                 Function* hasFn = TheModule->getFunction("Core_Collections_Set_Set_has");
                 if (!hasFn) {
@@ -7163,6 +7170,20 @@ Value* LLVMCodegen::handleExpression(Node* node) {
         if (!startVal) return nullptr;
         if (!startVal->getType()->isIntegerTy(64))
             startVal = Builder.CreateIntCast(startVal, intTy, true);
+
+        // Bytes slice (7.94.0): Bytes.slice(start, end), no end: to the end.
+        if (StructTypes.count("Bytes") && objVal->getType() == PointerType::getUnqual(StructTypes["Bytes"])) {
+            Value* endVal = ConstantInt::get(intTy, INT64_MAX);
+            if (sl->end) {
+                endVal = handleExpression(sl->end.get());
+                if (!endVal) return nullptr;
+                if (!endVal->getType()->isIntegerTy(64))
+                    endVal = Builder.CreateIntCast(endVal, intTy, true);
+            }
+            FunctionCallee sliceFn = TheModule->getOrInsertFunction(
+                "Core_Collections_Bytes_Bytes_slice", objVal->getType(), objVal->getType(), intTy, intTy);
+            return Builder.CreateCall(sliceFn, {objVal, startVal, endVal}, "bytes_slice");
+        }
 
         if (isListSlice) {
             // List slice: Core_Collections_List_List_slice(List*, start, end)

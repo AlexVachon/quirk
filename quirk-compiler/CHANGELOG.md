@@ -5,6 +5,29 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.94.0] — 2026-12-02 — Bytes
+
+- **`Bytes`: a mutable sequence of bytes** (each an Int, 0-255), like
+  Python's `bytearray`, for binary data: network frames, file formats,
+  hashes. A String's `length()`, indexing and `codes()` count characters
+  (UTF-8 decoded), so binary data had to be kept as hex text.
+  - Made from nothing (`Bytes()`), a List of Ints (`Bytes([0x81, 0, 255])`),
+    a count of zero bytes (`Bytes(4)`), a String's UTF-8 (`Bytes("é")`) or
+    another Bytes (a copy). A byte outside 0-255 throws ValueError.
+  - `b[i]` (negative from the end; IndexError past either end),
+    `b[i] = v`, `b[a:b]` (clamped, as List), `+`, `*`, `==` / `!=`,
+    `x in b` (a byte or a run of bytes), `for x in b` (Ints).
+  - `length`, `is_empty`, `append`, `extend`, `clear`, `find(sub, start)`,
+    `startswith`, `endswith`, `copy`, `to_list`, `hex()`, `decode()` (the
+    text, every byte kept); printed as Python does: `b"\x81\x00A"`.
+  - `String.bytes()`: a string's exact bytes (`"é".bytes()` is
+    `Bytes([0xc3, 0xa9])`; `codes()` gives `[233]`).
+  - Equal in untyped code too (List contents, `==` on Any); `is Bytes`.
+- **typing 1.20.0** declares them (needs this compiler).
+- A method may be named `extend` (a keyword), as `use`, `type` and `match`
+  could.
+- The VS Code grammar knows `Bytes`. Probe p204.
+
 ## [7.93.0] — 2026-12-02 — bitwise operators
 
 - **Bitwise operators on Int.** `a & b`, `a | b`, `a ^ b`, `~a`,

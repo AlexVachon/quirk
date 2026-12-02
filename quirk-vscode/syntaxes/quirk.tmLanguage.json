@@ -182,7 +182,7 @@
         },
         {
           "name": "support.type.object.quirk",
-          "match": "\\b(Char|List|String|Map|Int|Double|Bool|File|Callable|Tuple|Set|Queue|Self)\\b"
+          "match": "\\b(Char|List|String|Map|Int|Double|Bool|File|Callable|Tuple|Set|Queue|Bytes|Self)\\b"
         }
       ]
     },

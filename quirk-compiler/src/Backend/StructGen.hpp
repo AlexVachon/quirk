@@ -270,13 +270,14 @@ class StructGen {
         QT_STRING = 1, QT_LIST, QT_MAP, QT_SET, QT_TUPLE, QT_ANY, QT_CALLABLE,
         QT_QUEUE, QT_EXCEPTION, QT_ITERATOR, QT_TYPE, QT_FILE, QT_OTHER,
         QT_CSTR = 14,   // selfhost raw char* strings; never emitted here
+        QT_BYTES = 16,
         QT_STRUCT_BASE = 100
     };
     uint32_t objectTypeId(const std::string& name) const {
         static const std::map<std::string, uint32_t> builtin = {
             {"String", QT_STRING}, {"List", QT_LIST}, {"Map", QT_MAP}, {"Set", QT_SET},
             {"Tuple", QT_TUPLE}, {"Any", QT_ANY}, {"Callable", QT_CALLABLE},
-            {"Queue", QT_QUEUE}, {"Type", QT_TYPE}, {"File", QT_FILE}};
+            {"Queue", QT_QUEUE}, {"Type", QT_TYPE}, {"File", QT_FILE}, {"Bytes", QT_BYTES}};
         auto b = builtin.find(name);
         if (b != builtin.end()) return b->second;
         auto t = typeIdMap.find(name);
@@ -451,7 +452,7 @@ class StructGen {
     // null `self` themselves (a missing String is ""), so they're not guarded.
     static bool isCoreType(const std::string& n) {
         static const std::set<std::string> core = {
-            "String", "List", "Map", "Set", "Queue", "Tuple", "Any", "Int", "Double", "Float", "Bool",
+            "String", "List", "Map", "Set", "Queue", "Bytes", "Tuple", "Any", "Int", "Double", "Float", "Bool",
             "Callable", "Task", "File", "Exception", "Option", "Result"};
         return core.count(n) > 0;
     }

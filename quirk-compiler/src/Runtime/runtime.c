@@ -66,6 +66,7 @@ static void* __gc_text_alloc(size_t n) {
 #include "core/tuple.c"
 #include "core/set.c"
 #include "core/queue.c"
+#include "core/bytes.c"
 #include "core/callable.c"
 #include "core/exceptions.c"
 #include "core/task.c"
@@ -387,6 +388,7 @@ static const char* quirk_type_id_name(uint32_t t) {
         case QT_CALLABLE: return "Callable";
         case QT_TASK:     return "Task";
         case QT_QUEUE:    return "Queue";
+        case QT_BYTES:    return "Bytes";
         case QT_TYPE:     return "Type";
         case QT_FILE:     return "File";
         case QT_EXCEPTION: return "Exception";
@@ -409,6 +411,7 @@ static String* quirk_headered_to_string(void* val, uint32_t t) {
         case QT_SET:    return Core_Collections_Set_Set___str((Set*)val);
         case QT_TUPLE:  return Core_Collections_Tuple_Tuple___str((Tuple*)val);
         case QT_QUEUE:  return Core_Collections_Queue_Queue___str((Queue*)val);
+        case QT_BYTES:  return Core_Collections_Bytes_Bytes___str((Bytes*)val);
         default: break;
     }
     const QuirkTypeInfo* ti = quirk_type_info(t);
@@ -690,6 +693,8 @@ int32_t quirk_opaque_eq(void* a, void* b) {
                 if (!quirk_opaque_eq(da[i], db[i])) return 0;
             return 1;
         }
+        if (ta == tb && ta == QT_BYTES)
+            return Core_Collections_Bytes_Bytes___eq((Bytes*)a, (Bytes*)b);
         if (ta == tb && ta == QT_MAP) {
             Map* ma = (Map*)a; Map* mb = (Map*)b;
             if (ma->size != mb->size) return 0;

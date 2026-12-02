@@ -1623,10 +1623,10 @@ std::unique_ptr<FunctionNode> Parser::parseFunction(bool allowAbstract,
             name = advance().value;
         } else if (inStructBody > 0 &&
                    (peek().type == TokenType::USE || peek().type == TokenType::TYPE_KW ||
-                    peek().type == TokenType::MATCH) &&
+                    peek().type == TokenType::MATCH || peek().type == TokenType::EXTEND) &&
                    pos + 1 < (int)tokens.size() &&
                    (tokens[pos + 1].type == TokenType::LPAREN || tokens[pos + 1].type == TokenType::LBRACKET)) {
-            // A method may be named `use`, `type` or `match` — it's only
+            // A method may be named `use`, `type`, `match` or `extend` — it's only
             // ever reached as `obj.use(...)`, where `.` makes it a name.
             name = advance().value;
         } else {

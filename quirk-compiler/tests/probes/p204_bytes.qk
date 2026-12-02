@@ -1,0 +1,74 @@
+// Bytes (7.94.0): a mutable byte sequence. A String's length / indexing /
+// codes() count characters (UTF-8 decoded), so binary data had to be kept
+// as hex text; Bytes holds the bytes themselves.
+use encoding.hex
+
+define fail(msg: String) -> void { print("FAIL: " + msg) }
+
+define main() -> void {
+    // Construction.
+    if Bytes().length() != 0 or not Bytes().is_empty() { fail("Bytes()") }
+    b := Bytes([0x81, 0, 255, 65])
+    if b.length() != 4 or b[0] != 0x81 or b[1] != 0 or b[2] != 255 or b[-1] != 65 { fail("Bytes(list), indexing") }
+    if Bytes(3).hex() != "000000" { fail("Bytes(n)") }
+    if Bytes("é").hex() != "c3a9" or "é".bytes().length() != 2 or "é".codes().length() != 1 { fail("Bytes(String), bytes()") }
+    c := Bytes(b)
+    c[0] = 1
+    if b[0] != 0x81 or c[0] != 1 { fail("Bytes(other) copies") }
+
+    // Text and hex, byte-exact.
+    raw := hex.decode("8100ff41")
+    if raw.bytes() != b or raw.bytes().hex() != "8100ff41" { fail("String.bytes() keeps every byte") }
+    if hex.encode(b.decode()) != "8100ff41" { fail("decode keeps every byte") }
+    if "héllo".bytes().decode() != "héllo" { fail("decode round trip") }
+
+    // Mutation.
+    m := Bytes()
+    m.append(1)
+    m.append(0x7f)
+    m.extend(Bytes([2, 3]))
+    m[1] = 9
+    if m.to_list() != [1, 9, 2, 3] { fail("append / extend / set: " + str(m.to_list())) }
+    m.clear()
+    if m.length() != 0 { fail("clear") }
+
+    // Slices, operators, search.
+    if b[1:3].hex() != "00ff" or b[2:].hex() != "ff41" or b[:1].hex() != "81" or b[-2:].hex() != "ff41" or b[3:99].hex() != "41" { fail("slices") }
+    if (b + Bytes([1])).hex() != "8100ff4101" or (Bytes([7]) * 3).hex() != "070707" { fail("+ and *") }
+    if b != Bytes([0x81, 0, 255, 65]) or b == Bytes([0x81]) { fail("== / !=") }
+    if not (255 in b) or 7 in b or not (Bytes([0, 255]) in b) or Bytes([255, 0]) in b { fail("in") }
+    if b.find(Bytes([255])) != 2 or b.find(Bytes([9])) != -1 or b.find(Bytes([0x81]), 1) != -1 { fail("find") }
+    if not b.startswith(Bytes([0x81, 0])) or not b.endswith(Bytes([65])) or b.startswith(Bytes([0])) { fail("startswith / endswith") }
+
+    // Iteration and printing.
+    total := 0
+    for x in b { total = total + x }
+    if total != 0x81 + 255 + 65 { fail("for x in b: " + str(total)) }
+    if str(b) != "b\"\\x81\\x00\\xffA\"" { fail("str: " + str(b)) }
+    if str([Bytes([104, 105])]) != "[b\"hi\"]" { fail("str in a List: " + str([Bytes([104, 105])])) }
+
+    // With the bitwise operators: a WebSocket header's bits.
+    frame := Bytes([0x81, 0x85])
+    if frame[0] & 0x0f != 1 or frame[1] >> 7 != 1 or frame[1] & 0x7f != 5 { fail("bits") }
+
+    // In untyped containers.
+    xs := [b, Bytes([1])]
+    first: Bytes = xs[0]
+    if first.length() != 4 or xs[0] != b { fail("in a List") }
+    if not (b is Bytes) { fail("is Bytes") }
+
+    // Errors.
+    try {
+        y := b[4]
+        fail("index past the end: " + str(y))
+    } catch (e: IndexError) { }
+    try {
+        b[0] = 256
+        fail("byte 256")
+    } catch (e: ValueError) { }
+    try {
+        z := Bytes([1, -1])
+        fail("Bytes([-1]): " + str(z))
+    } catch (e: ValueError) { }
+    print("ok")
+}

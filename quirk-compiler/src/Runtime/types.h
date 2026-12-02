@@ -33,6 +33,7 @@ enum QuirkTypeId {
     QT_QUEUE, QT_EXCEPTION, QT_ITERATOR, QT_TYPE, QT_FILE, QT_OTHER,
     QT_CSTR = 14,          // raw NUL-terminated char* (selfhost String values)
     QT_TASK = 15,          // a running / finished `async define` call (core/task.c)
+    QT_BYTES = 16,         // Bytes (core/bytes.c)
     QT_STRUCT_BASE = 100   // user struct: QT_STRUCT_BASE + codegen type id
 };
 
@@ -65,6 +66,18 @@ typedef struct {
     String* str_ref;
     int64_t idx;
 } StringIterator;
+
+// Bytes (7.94.0): a mutable byte sequence; data is GC memory without a header.
+typedef struct {
+    uint8_t* data;
+    int64_t length;
+    int64_t capacity;
+} Bytes;
+
+typedef struct {
+    Bytes* bytes_ref;
+    int64_t idx;
+} BytesIterator;
 
 typedef struct {
     void** data;

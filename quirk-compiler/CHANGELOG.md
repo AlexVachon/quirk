@@ -5,6 +5,20 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.97.0] — 2026-12-03 — `quirk lsp` keeps up with typing
+
+- **quirk-ls 0.13.0 — faster while typing.** One compiler run per text:
+  the idle check takes its diagnostics from the symbols' run
+  (`--symbols-json --diagnostics-json`) instead of a second `--check`. An
+  import's symbol lines (thousands for `ui`) are parsed once and kept. A
+  request for a text that has since changed (its didChange already read)
+  is answered at once — completion, highlights, hover, signature help and
+  code actions empty, the outline the last one had — rather than the
+  compiler run for a text gone. Typing `ui.` quickly: its completion in
+  about 340 ms instead of 790.
+- **lsp 0.4.0.** `Connection.queued()`: the messages read but not handled
+  yet (a whole read is taken in before any is handled).
+
 ## [7.96.0] — 2026-12-03 — `quirk lsp`: modules and parent structs
 
 - **quirk-ls 0.12.0.** After a module's name (`ui.`, `w.` for `use .w`,

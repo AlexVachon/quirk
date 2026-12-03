@@ -70,7 +70,7 @@ static std::string self_binary();
 
 namespace qpm {
 
-constexpr const char* QUIRK_VERSION = "7.94.0";
+constexpr const char* QUIRK_VERSION = "7.95.0";
 
 namespace fs = std::filesystem;
 
@@ -8511,7 +8511,7 @@ static std::string help_for(const std::string& cmdIn) {
                "              version keeps running. A live app's open tabs reload.\n";
     if (cmd == "bundle")
         return "quirk bundle <file.qk> [-o <dir>] [--docker] [--include <path>]...\n"
-               "             [--name \"My App\"] [--icon logo.png] [--windowed]\n"
+               "             [--copy <path>]... [--name \"My App\"] [--icon logo.png] [--windowed]\n"
                "    A folder to copy to a server (default: dist/), that runs there with\n"
                "    no Quirk installed: the app built to a native binary, the runtime\n"
                "    next to it, and the files a web / live app reads from its folder —\n"
@@ -8527,10 +8527,14 @@ static std::string help_for(const std::string& cmdIn) {
                "               Windows (needs rc.exe / llvm-rc), the .desktop's, the .app's\n"
                "    --windowed a window app: on Windows no console window with it\n"               "    --embed    the --include files built into the program (read from\n"
                "               there: fs, images, fonts, icons), not copied next to it\n"
+               "    --copy     a file or folder copied next to it even with --embed (one\n"
+               "               it runs or changes in place: a folder of extensions);\n"
+               "               its site-packages left out (quirk install remakes them)\n"
                "    quirk build (no file) does this as quirk.toml's [build] says:\n"
                "      [build]\n"
                "      entry = \"main.qk\"   name = \"My App\"   icon = \"logo.png\"\n"
                "      windowed = true   include = [\"assets\"]   embed = true\n"
+               "      copy = [\"extensions\"]\n"
                "      output = \"dist\"\n"
                "    Needs llc-14 and a C compiler where you bundle.\n";
     if (cmd == "eval" || cmd == "-c")

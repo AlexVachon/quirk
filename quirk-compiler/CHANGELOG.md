@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.95.0] — 2026-12-02 — `quirk build` copies folders next to the program
+
+- **`copy = ["extensions"]` in `[build]`** (`--copy <path>` for `quirk
+  bundle`): files or folders copied next to the program even with
+  `embed = true`, for files it runs or changes in place rather than reads
+  (an IDE's extensions). `include` with `embed` builds files into the
+  program. A folder copied this way leaves out its `site-packages` and
+  `quirk.lock` (often symlinks; `quirk install` makes them again) and its
+  hidden files, and replaces what a build before left there. Quirk IDE's
+  build puts its built-in extensions next to the program this way.
+
 ## [7.94.0] — 2026-12-02 — Bytes
 
 - **`Bytes`: a mutable sequence of bytes** (each an Int, 0-255), like

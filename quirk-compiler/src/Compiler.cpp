@@ -237,6 +237,11 @@ struct CompilerOptions {
     // `--embed` / `embed = true`: the --include files built into the
     // program (read from there by fs, images, fonts, icons), not copied.
     bool bundleEmbed = false;
+    // `--copy <path>` / `copy = [...]` (7.95.0): copied next to the program
+    // even with --embed — files run or changed in place (an IDE's
+    // extensions), not read by the program. Their site-packages are left
+    // out (`quirk install` makes them again; they're often symlinks).
+    std::vector<std::string> bundleCopies;
 };
 
 // ==========================================================
@@ -1242,14 +1247,14 @@ static std::string gcLinkArg(const std::string& runtimePath) {
 // ---- quirk bundle ---------------------------------------------------------
 
 // Copy `from` (a file or folder) to `to`; hidden entries left out.
-static bool bundleCopy(const fs::path& from, const fs::path& to) {
+static bool bundleCopy(const fs::path& from, const fs::path& to, bool skipPackages = false) {
     std::error_code ec;
     if (fs::is_directory(from, ec)) {
         fs::create_directories(to, ec);
         for (auto it = fs::recursive_directory_iterator(from, fs::directory_options::skip_permission_denied, ec);
              !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
             std::string name = it->path().filename().string();
-            if (!name.empty() && name[0] == '.') {
+            if ((!name.empty() && name[0] == '.') || (skipPackages && (name == "site-packages" || name == "quirk.lock"))) {
                 if (it->is_directory(ec)) it.disable_recursion_pending();
                 continue;
             }
@@ -1430,7 +1435,7 @@ static bool loadBuildConfig(CompilerOptions& opts, std::string& err) {
     fs::path root = toml.parent_path();
     std::ifstream in(toml.string());
     std::string line, section, entry, topEntry, name, icon, output;
-    std::vector<std::string> includes;
+    std::vector<std::string> includes, copies;
     bool windowed = false, embed = false, any = false;
     while (std::getline(in, line)) {
         size_t a = line.find_first_not_of(" \t");
@@ -1454,7 +1459,8 @@ static bool loadBuildConfig(CompilerOptions& opts, std::string& err) {
         else if (key == "windowed") windowed = v == "true";
         else if (key == "embed") embed = v == "true";
         else if (key == "include") includes = vals;
-        else { err = toml.string() + ": [build] has no '" + key + "' (entry, name, icon, windowed, include, embed, output)"; return false; }
+        else if (key == "copy") copies = vals;
+        else { err = toml.string() + ": [build] has no '" + key + "' (entry, name, icon, windowed, include, embed, copy, output)"; return false; }
     }
     if (entry.empty()) entry = !topEntry.empty() ? topEntry : "main.qk";
     if (!fs::exists(root / entry, ec)) { err = "the entry " + (root / entry).string() + " isn't there (set entry = \"...\" in [build])"; return false; }
@@ -1466,6 +1472,8 @@ static bool loadBuildConfig(CompilerOptions& opts, std::string& err) {
     if (embed) opts.bundleEmbed = true;
     if (opts.bundleIncludes.empty())
         for (auto& inc : includes) opts.bundleIncludes.push_back((root / inc).string());
+    if (opts.bundleCopies.empty())
+        for (auto& c : copies) opts.bundleCopies.push_back((root / c).string());
     if (!any) std::cerr << "build: no [build] in " << toml.string() << " — the defaults (" << entry << ", dist/)\n";
     return true;
 }
@@ -1615,6 +1623,19 @@ static int finishBundle(const CompilerOptions& opts, const std::string& dir,
         bundleCopy(src, out / fs::relative(fs::absolute(src), root, ec));
         copied.push_back(shown);
     }
+    for (auto& c : opts.bundleCopies) {
+        fs::path src = root / c;
+        if (!fs::exists(src, ec)) src = c;
+        if (!fs::exists(src, ec)) { std::cerr << "bundle: --copy " << c << ": not found\n"; return 1; }
+        fs::path rel = fs::relative(fs::absolute(src), root, ec);
+        std::string rs = rel.generic_string();
+        if (ec || rs.empty() || rs == "." || rs.rfind("..", 0) == 0 || rel.is_absolute())
+            rel = fs::absolute(src).filename();                // (outside the project: by its name)
+        if (rel.empty() || rel == "." || rel == "..") { std::cerr << "bundle: --copy " << c << ": not a file or folder to copy\n"; return 1; }
+        fs::remove_all(out / rel, ec);                       // (what a build before left there goes)
+        bundleCopy(src, out / rel, true);
+        copied.push_back(rel.generic_string() + "  (copied next to it)");
+    }
     if (opts.bundleDocker) {
 #ifdef _WIN32
         std::cerr << "bundle: --docker makes a Linux image: bundle on Linux\n";
@@ -1698,7 +1719,7 @@ static int finishBundle(const CompilerOptions& opts, const std::string& dir,
     for (auto& c : copied) std::cout << "  " << c << "\n";
     if (templates) std::cout << "  " << templates << " template file" << (templates == 1 ? "" : "s") << " (next to their .qk)\n";
     if (opts.bundleDocker) std::cout << "  Dockerfile\n";
-    if (opts.bundleEmbed && copied.size() == opts.bundleIncludes.size() && !templates)
+    if (opts.bundleEmbed && copied.size() == opts.bundleIncludes.size() + opts.bundleCopies.size() && !templates)
         std::cout << "Run it from anywhere (its files are inside it):  " << (fs::path(dir) / fs::path(binPath).filename()).string() << "\n";
     else
         std::cout << "Run it from that folder (it reads its files from there):  cd " << dir << " && ./"
@@ -2486,6 +2507,10 @@ int main(int argc, char* argv[]) {
         else if (arg == "--include") {
             if (++i >= argc) { std::cerr << "Error: --include needs a path\n"; return 1; }
             opts.bundleIncludes.push_back(argv[i]);
+        }
+        else if (arg == "--copy") {
+            if (++i >= argc) { std::cerr << "Error: --copy needs a path\n"; return 1; }
+            opts.bundleCopies.push_back(argv[i]);
         }
         else if (arg == "--stdin-source") g_stdin_source = true;
         else if (arg == "--test-harness") g_test_harness = true;

@@ -5,6 +5,19 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.96.0] — 2026-12-03 — `quirk lsp`: modules and parent structs
+
+- **quirk-ls 0.12.0.** After a module's name (`ui.`, `w.` for `use .w`,
+  `c.` for `use a.b as c`) completion lists the module's structs and
+  functions (its externs too, not its `_private` names). A struct's
+  members include the ones it gets from the structs it builds on
+  (`struct PillButton : ui.Button`: `self.` lists Button's and Widget's).
+  Go to definition and hover work on a struct header's parent
+  (`: ui.Button`) and on a `use` line's module. The last version that
+  compiled — what completion goes by while a line is half typed — is read
+  whenever the file compiles, and a file opened with a half-typed line is
+  read without that line, so completion works from the start.
+
 ## [7.95.0] — 2026-12-02 — `quirk build` copies folders next to the program
 
 - **`copy = ["extensions"]` in `[build]`** (`--copy <path>` for `quirk

@@ -5,6 +5,20 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.98.0] — 2026-12-03 — `quirk lsp`: completion by place
+
+- **quirk-ls 0.14.0.** In a struct's body, completion offers `define` and
+  the methods of the structs it builds on that it can override, each put
+  in whole as a snippet with the cursor inside (`define draw(self, win:
+  window.Window, t: ui.Theme) -> void { }` — the parent module's types
+  written as the file must). The names in reach are the file's own, the
+  modules it uses, what it takes with `from x use { … }`, what every file
+  has (what an empty file can use: String, List, sleep, File…) and the
+  builtins (print, type, str, exit) — no longer every import's names
+  bare. **Fix:** a completion asked for a text that has since changed is
+  answered from the symbols last had; 7.97.0 answered it empty, which
+  left editors that narrow the list as you type (Quirk IDE) with none.
+
 ## [7.97.0] — 2026-12-03 — `quirk lsp` keeps up with typing
 
 - **quirk-ls 0.13.0 — faster while typing.** One compiler run per text:

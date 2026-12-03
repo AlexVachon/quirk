@@ -40,6 +40,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      macos:
+        description: "Run the macOS job too (off: a release branch's run doesn't wait for a macOS runner)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -338,6 +343,11 @@ jobs:
 
   macos:
     # Same toolchain setup as release.yml's macos-arm64 job.
+    # On pushes to main and pull requests; a run started by hand (a release
+    # branch's) only with `-f macos=true` — macOS runners can queue for a
+    # long time, and the release shouldn't wait on one: main's run after
+    # the merge still checks it.
+    if: github.event_name != 'workflow_dispatch' || inputs.macos
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

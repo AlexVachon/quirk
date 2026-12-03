@@ -7,7 +7,7 @@ only for breaking changes.
 
 ## [7.98.0] — 2026-12-03 — `quirk lsp`: completion by place
 
-- **quirk-ls 0.14.0.** In a struct's body, completion offers `define` and
+- **quirk-ls 0.14.1.** In a struct's body, completion offers `define` and
   the methods of the structs it builds on that it can override, each put
   in whole as a snippet with the cursor inside (`define draw(self, win:
   window.Window, t: ui.Theme) -> void { }` — the parent module's types

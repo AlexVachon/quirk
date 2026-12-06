@@ -15,7 +15,9 @@ sudo apt-get install -y \
     make \
     pkg-config \
     git \
+    curl \
     libgc-dev \
+    libssl-dev \
     llvm-14 \
     libllvm14 \
     llvm-14-dev

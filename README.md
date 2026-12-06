@@ -21,6 +21,8 @@ Linux x86_64, one line:
 curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
 ```
 
+It needs a few system libraries first (LLVM 14, Boehm GC, OpenSSL; SDL2 for windows): see [INSTALL.md → Requirements](INSTALL.md#prebuilt-install) for the `apt` line. The installer lists any that are missing.
+
 Drops the compiler + runtime + stdlib into `~/.quirk/`. After it runs, add the two `export` lines it prints to your shell profile, reopen the shell, then:
 
 ```bash

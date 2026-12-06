@@ -12,10 +12,15 @@ curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | 
 
 Drops the compiler + runtime + stdlib into `~/.quirk/`. After it runs, add the two `export` lines it prints to your shell profile.
 
+**Install the system libraries first.** The prebuilt binaries use the
+system's LLVM 14, Boehm GC and OpenSSL (they aren't bundled); see
+[Requirements → Prebuilt install](#prebuilt-install). The installer checks
+for them and lists any that are missing.
+
 To install a specific version:
 
 ```bash
-QUIRK_VERSION=v1.0.0 curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh -s -- --version=v7.98.0
 ```
 
 To also install the **VSCode extension** in one go (requires the `code` CLI on PATH):
@@ -53,13 +58,47 @@ Both are needed at run time. `quirk` resolves `runtime.so` from its own director
 
 ## Requirements
 
+### Prebuilt install
+
+What `quirk` and `runtime.so` load when they start, plus what's needed for
+the optional features:
+
+| Needed for | Library / tool | Debian / Ubuntu package |
+|------------|----------------|-------------------------|
+| running anything | LLVM 14 (`libLLVM-14.so.1`) | `libllvm14` |
+| running anything | Boehm GC (`libgc.so.1`) | `libgc1` (Ubuntu 20.04: `libgc1c2`) |
+| running anything | OpenSSL 1.1 (`libssl.so.1.1`, `libcrypto.so.1.1`) | `libssl1.1` |
+| `quirk -o`, `quirk bundle`, the build cache | `llc-14`, `gcc`, the GC's link library | `llvm-14 gcc libgc-dev` |
+| `use window` / `use ui` | SDL2 (`libSDL2-2.0.so.0`) | `libsdl2-2.0-0` |
+| `quirk install` from git | git | `git` |
+
+On **Ubuntu 20.04** (and WSL's default Ubuntu-20.04), LLVM 14 isn't in the
+default archive; add the LLVM apt repository first:
+
+```bash
+curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/llvm-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/focal/ llvm-toolchain-focal-14 main" \
+    | sudo tee /etc/apt/sources.list.d/llvm-14.list
+sudo apt-get update
+sudo apt-get install -y libllvm14 libgc1c2 libssl1.1 llvm-14 gcc libgc-dev libsdl2-2.0-0
+```
+
+> **Known issue:** the prebuilt `runtime.so` is linked against OpenSSL 1.1,
+> which Ubuntu 22.04+ and Debian 12+ no longer ship (they have OpenSSL 3).
+> There, build from source (below) until a release loads either version.
+
+To see what's missing on a machine: `ldd ~/.quirk/bin/quirk ~/.quirk/bin/runtime.so | grep "not found"`.
+
+### Source build
+
 | Dependency | Why | Debian / Ubuntu package |
 |------------|-----|-------------------------|
-| LLVM 14 | Code generation + JIT | `llvm-14-dev libllvm14` |
+| LLVM 14 | Code generation + JIT, `llc` for `-o` | `llvm-14 llvm-14-dev libllvm14` |
 | Boehm GC | Runtime memory management | `libgc-dev` |
-| libcurl | `net.http` runtime support | `libcurl4-openssl-dev` |
-| OpenSSL | `crypto.*` hashes / HMAC / UUID | `libssl-dev` |
-| build tools | C++ compile (C++17) | `build-essential pkg-config cmake git` |
+| OpenSSL | TLS (`net`), `crypto.*` hashes / HMAC / UUID | `libssl-dev` |
+| build tools | C++17 compile, fetching the stdlib | `build-essential pkg-config git curl` |
+
+On Ubuntu 20.04, add the LLVM apt repository first (see above).
 
 **macOS:** builds cleanly from source as of v1.3.0 (POSIX-clean code +
 `_NSGetExecutablePath` for the exe-path lookup). Prebuilt tarballs not
@@ -70,7 +109,7 @@ workflow can produce them. To build:
 brew install llvm@14 bdw-gc openssl@3
 git clone https://github.com/AlexVachon/quirk.git
 cd quirk/quirk-compiler
-make bootstrap-stdlib                                           # fetch the 21 stdlib repos
+make bootstrap-stdlib                                           # fetch the stdlib repos
 LLVM_CONFIG=$(brew --prefix llvm@14)/bin/llvm-config make -j$(sysctl -n hw.ncpu)
 export QUIRK_HOME="$(pwd)"
 export PATH="$QUIRK_HOME/bin:$PATH"
@@ -131,13 +170,16 @@ everything working: the compiler, the stdlib, the VS Code extension, and
    ```
    Restart when asked, then open **Ubuntu** from the Start menu and pick a
    user name and password.
-2. **Install Quirk inside Ubuntu**, like on Linux:
+2. **Install Quirk inside Ubuntu**, like on Linux: first the system
+   libraries listed in [Requirements → Prebuilt install](#prebuilt-install)
+   (they include SDL2, for `use window` / `use ui`), then
    ```bash
    curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
    ```
    and add the two `export` lines it prints to `~/.bashrc`.
-   For windows (`use window` / `use ui`) also run
-   `sudo apt install libsdl2-2.0-0`.
+   `wsl --install -d Ubuntu` now gives Ubuntu 24.04, which has no OpenSSL
+   1.1 (see the known issue there): until that's fixed, use
+   `wsl --install -d Ubuntu-20.04` or build from source.
 3. **VS Code:** install VS Code on Windows, then the **WSL** extension
    (`ms-vscode-remote.remote-wsl`). In the Ubuntu terminal, `cd` to your
    project and run `code .` — VS Code opens connected to WSL. Install the
@@ -157,20 +199,20 @@ folder in Windows Explorer.
 ```bash
 git clone https://github.com/AlexVachon/quirk.git
 cd quirk/quirk-compiler
-make bootstrap-stdlib   # fetch the 21 stdlib repos into packages/
 bash setup.sh
 ```
 
-> Since 2.0.2 the stdlib is **not** committed to the compiler repo. The
-> 21 packages live in their own `github.com/AlexVachon/quirk-<name>`
-> repos and are cloned in by `make bootstrap-stdlib`. The release tarball
+> Since 2.0.2 the stdlib is **not** committed to the compiler repo. Its
+> packages live in their own `github.com/AlexVachon/quirk-<name>`
+> repos and are cloned in by `make bootstrap-stdlib` (`setup.sh` runs it). The release tarball
 > (`install.sh` users) bundles them automatically — only source-build
 > contributors need this step.
 
 `setup.sh` does four things:
 
-1. `apt install` the system dependencies.
-2. Build the compiler + runtime via `make`.
+1. `apt install` the system dependencies (on Ubuntu 20.04, add the LLVM
+   apt repository first: see [Requirements](#requirements)).
+2. Fetch the stdlib and build the compiler + runtime via `make`.
 3. Append `export QUIRK_HOME=<repo>/quirk-compiler` and `PATH` to your shell rc.
 4. Smoke-test `bin/quirk --help` and verify `bin/runtime.so` is in place.
 
@@ -179,7 +221,6 @@ When it finishes:
 ```bash
 source ~/.bashrc           # or ~/.zshrc
 quirk --version
-# quirk 1.0.0
 ```
 
 ---
@@ -189,17 +230,18 @@ quirk --version
 If you'd rather drive the build yourself:
 
 ```bash
-# 1. System packages
-sudo apt-get install -y build-essential cmake pkg-config git \
-    libgc-dev libcurl4-openssl-dev libssl-dev \
+# 1. System packages (Ubuntu 20.04: add the LLVM apt repository first)
+sudo apt-get install -y build-essential pkg-config git curl \
+    libgc-dev libssl-dev \
     llvm-14 llvm-14-dev libllvm14
 
-# 2. Configure + build
+# 2. Fetch the stdlib + build
 cd quirk-compiler
-cmake -B build -S .
-cmake --build build -j$(nproc)
+make bootstrap-stdlib
+make -j2                     # more jobs build faster but need more RAM
 
 # 3. Verify
+export QUIRK_HOME="$PWD"
 ./bin/quirk --version
 echo 'define main() { print("Hello, Quirk!") }' > /tmp/hi.quirk
 ./bin/quirk /tmp/hi.quirk
@@ -241,7 +283,7 @@ No `QUIRK_HOME` needed in this case — Quirk falls back to `/usr/local/lib/quir
 ## Verifying
 
 ```bash
-quirk --version                          # quirk 1.0.0
+quirk --version
 quirk --help                             # full command reference
 echo 'define main() { print("ok") }' | tee /tmp/x.quirk
 quirk /tmp/x.quirk                          # ok
@@ -255,20 +297,26 @@ If you see `Error: could not load runtime.so`, the `quirk` binary couldn't find 
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `find_package(LLVM 14)` fails | LLVM 14 not installed or installed in a non-default prefix | `apt install llvm-14-dev`; if it's elsewhere, set `CMAKE_PREFIX_PATH=/path/to/llvm-14/cmake` |
-| `Package 'bdw-gc' not found` | libgc-dev missing | `apt install libgc-dev` |
+| `error while loading shared libraries: libLLVM-14.so.1` | LLVM 14 not installed | `apt install libllvm14` (Ubuntu 20.04: from apt.llvm.org, see [Requirements](#requirements)) |
+| `could not load runtime.so` … `libssl.so.1.1` / `libgc.so.1` | OpenSSL 1.1 / Boehm GC not installed | `apt install libssl1.1` / `libgc1` (20.04: `libgc1c2`) — no `libssl1.1` on Ubuntu 22.04+ / Debian 12+: build from source |
+| `llvm-config-14: not found` (source build) | LLVM 14 dev tools missing, or elsewhere | `apt install llvm-14 llvm-14-dev`; or `make LLVM_CONFIG=/path/to/llvm-config` |
+| `gc.h: No such file` / `-lgc` not found | libgc-dev missing | `apt install libgc-dev` |
+| `quirk -o` fails: `llc-14: not found` / `gcc: not found` | AOT tools missing | `apt install llvm-14 gcc libgc-dev` |
 | `Could not open module 'typing'` | Compiler can't find stdlib | Verify `$QUIRK_HOME` is set (`echo $QUIRK_HOME`) or that you run from a directory next to a `packages/` (or legacy `libs/`) |
-| `error: -lcurl: No such file` | libcurl-dev missing | `apt install libcurl4-openssl-dev` |
-| `Crypto_*` symbols missing | OpenSSL not linked | `apt install libssl-dev` then rebuild |
+| `openssl/ssl.h: No such file` / `Crypto_*` symbols missing | OpenSSL dev files missing | `apt install libssl-dev` then rebuild |
 
 ---
 
 ## Updating
 
+Prebuilt install: `quirk compiler update`, or run the installer again.
+Source build:
+
 ```bash
 cd quirk-compiler
 git pull
-cmake --build build -j$(nproc)
+make bootstrap-stdlib
+make -j2
 ```
 
 The CLI is forward-compatible — venvs and `packages/` directories from earlier versions keep working without reinstall.

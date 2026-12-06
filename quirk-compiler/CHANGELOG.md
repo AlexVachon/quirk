@@ -5,6 +5,24 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.100.0] — 2026-12-06 — a .deb for Debian / Ubuntu
+
+- **`quirk_X.Y.Z_amd64.deb` with every release.** `sudo apt install
+  ./quirk_7.100.0_amd64.deb` installs Quirk in `/usr/lib/quirk` (`quirk` in
+  `/usr/bin`, no `QUIRK_HOME` or shell-profile lines) and, with it, what
+  the binaries load: LLVM 14 and the Boehm GC (depends), OpenSSL and
+  `llvm-14` / `gcc` / `libgc-dev` for `-o` (recommends) — with the names of
+  Ubuntu 20.04 / 22.04 / 24.04 and Debian 12. `sudo apt remove quirk`
+  removes it. Built by `tools/package_deb.sh` from the release tarball.
+- **`quirk compiler update` / `install` on an apt install** prints the two
+  commands that update it with apt instead of installing a second copy in
+  `~/.quirk` (off PATH, the old one still run); so does the new-release
+  notice. `INSTALL_DIR=~/.quirk` still installs a copy of your own.
+- **CI:** the `distros` job also installs the `.deb` with apt on Ubuntu
+  24.04 and Debian 12, in a fresh container: it must bring its libraries
+  itself, run from `/usr/bin`, build with `-o`, and leave nothing on
+  `apt remove`.
+
 ## [7.99.0] — 2026-12-06 — the Linux build runs on newer distros
 
 - **OpenSSL loaded when first used (Linux).** `runtime.so` no longer links

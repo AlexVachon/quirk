@@ -4,6 +4,34 @@ Quirk is a self-hosted language compiler built on LLVM 14. It produces native bi
 
 ---
 
+## Debian / Ubuntu: the .deb (recommended)
+
+From 7.100.0 every release has a `.deb`; apt installs the libraries it
+needs (LLVM 14, the Boehm GC, OpenSSL, and the tools for `quirk -o`) with
+it. Ubuntu 22.04 / 24.04, Debian 12, WSL's Ubuntu:
+
+```bash
+curl -fLO https://github.com/AlexVachon/quirk/releases/download/v7.100.0/quirk_7.100.0_amd64.deb
+sudo apt install ./quirk_7.100.0_amd64.deb
+quirk --version
+```
+
+(Any version: the `.deb` is with each release's files on
+[Releases](https://github.com/AlexVachon/quirk/releases).) It goes in
+`/usr/lib/quirk`, with `quirk` in `/usr/bin`: nothing to add to your shell
+profile. To update, do the same with the newer `.deb` (`quirk compiler
+update` prints the two commands); to remove, `sudo apt remove quirk`. For
+`use window` / `use ui` also `sudo apt install libsdl2-2.0-0`.
+
+On **Ubuntu 20.04**, add the LLVM apt repository first (see
+[Requirements](#prebuilt-install)): its archive has no LLVM 14.
+
+**Coming from the one-liner install?** Remove the old copy so it doesn't
+shadow this one: `rm -rf ~/.quirk/bin ~/.quirk/packages`, and delete the
+`QUIRK_HOME` / `PATH` lines it had you add to your shell profile.
+
+---
+
 ## One-liner install (prebuilt binary, Linux x86_64)
 
 ```bash
@@ -185,14 +213,11 @@ everything working: the compiler, the stdlib, the VS Code extension, and
    ```
    Restart when asked, then open **Ubuntu** from the Start menu and pick a
    user name and password.
-2. **Install Quirk inside Ubuntu**, like on Linux: first the system
-   libraries listed in [Requirements → Prebuilt install](#prebuilt-install)
-   (they include SDL2, for `use window` / `use ui`), then
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
-   ```
-   and add the two `export` lines it prints to `~/.bashrc`.
-   (`wsl --install -d Ubuntu` gives Ubuntu 24.04: its line is there.)
+2. **Install Quirk inside Ubuntu** with the `.deb`, as in
+   [Debian / Ubuntu](#debian--ubuntu-the-deb-recommended), plus
+   `sudo apt install libsdl2-2.0-0` for `use window` / `use ui`. (Or the
+   one-liner below, after the libraries in
+   [Requirements → Prebuilt install](#prebuilt-install).)
 3. **VS Code:** install VS Code on Windows, then the **WSL** extension
    (`ms-vscode-remote.remote-wsl`). In the Ubuntu terminal, `cd` to your
    project and run `code .` — VS Code opens connected to WSL. Install the

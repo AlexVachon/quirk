@@ -118,6 +118,16 @@ jobs:
           PKG=$(quirk-compiler/tools/package_release.sh "${GITHUB_REF_NAME#v}" linux-x86_64 "$PWD")
           echo "pkg=${PKG}" >> "$GITHUB_OUTPUT"
 
+      - name: Package the .deb
+        id: deb
+        # The same tarball as a Debian / Ubuntu package (tools/package_deb.sh):
+        # `sudo apt install ./quirk_X.Y.Z_amd64.deb` brings LLVM 14, the GC
+        # and OpenSSL with it. The Test workflow's distros job installs it.
+        run: |
+          DEB=$(quirk-compiler/tools/package_deb.sh "${{ steps.pkg.outputs.pkg }}.tar.gz" "$PWD")
+          (cd "$(dirname "$DEB")" && sha256sum "$(basename "$DEB")" > "$(basename "$DEB").sha256")
+          echo "deb=${DEB}" >> "$GITHUB_OUTPUT"
+
       - name: Package stdlib assets
         # One `stdlib-<name>-<ver>.tar.gz` per package + `stdlib.lock`, so
         # `quirk compiler update` (7.3.0+) downloads each with its own
@@ -135,6 +145,8 @@ jobs:
           files: |
             ${{ steps.pkg.outputs.pkg }}.tar.gz
             ${{ steps.pkg.outputs.pkg }}.tar.gz.sha256
+            ${{ steps.deb.outputs.deb }}
+            ${{ steps.deb.outputs.deb }}.sha256
             stdlib-assets/*
           generate_release_notes: true
           draft: false

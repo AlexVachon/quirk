@@ -10,7 +10,8 @@ name: Test
 #               LLVM verifier abort, or wrong output.
 #
 #   distros   — the test job's Linux tarball run on Ubuntu 24.04 and
-#               Debian 12 with only INSTALL.md's run-time libraries.
+#               Debian 12 with only INSTALL.md's run-time libraries, then
+#               its .deb installed with apt.
 #
 #   macos     — the macOS arm64 build, probes and release rehearsal,
 #               so a macOS-only break shows up here instead of in the
@@ -290,11 +291,14 @@ jobs:
         run: |
           v=$(QUIRK_HOME="$PWD/quirk-compiler" quirk-compiler/bin/quirk --version | awk '{print $2}')
           mkdir -p dist && quirk-compiler/tools/package_release.sh "$v" linux-x86_64 "$PWD/dist"
+          quirk-compiler/tools/package_deb.sh "dist/quirk-$v-linux-x86_64.tar.gz" "$PWD/dist"
 
       - uses: actions/upload-artifact@v4
         with:
           name: linux-tarball
-          path: dist/*.tar.gz
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
           retention-days: 3
 
       - name: Run mutation fuzzer
@@ -342,6 +346,7 @@ jobs:
       fail-fast: false
       matrix:
         image: ["ubuntu:24.04", "debian:12"]
+        what: [tarball, deb]
     container:
       image: ${{ matrix.image }}
       options: --dns 8.8.8.8 --dns 1.1.1.1
@@ -352,7 +357,12 @@ jobs:
           name: linux-tarball
           path: dist
       - name: Run the tarball
-        run: bash quirk-compiler/tools/check_distro.sh dist/*.tar.gz
+        run: |
+          if [ "${{ matrix.what }}" = deb ]; then
+            bash quirk-compiler/tools/check_distro.sh --deb dist/*.deb
+          else
+            bash quirk-compiler/tools/check_distro.sh dist/*.tar.gz
+          fi
 
   # The VS Code extension's analyzers under plain Node (quirk-vscode/test):
   # lint fixtures (expected warnings, and none elsewhere), every stdlib file

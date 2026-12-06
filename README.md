@@ -15,7 +15,14 @@ Quirk is a compiled, statically-typed language with Python-like syntax, struct-b
 
 ## Install
 
-Linux x86_64, one line:
+Debian / Ubuntu (x86_64): the `.deb`, which brings the libraries it needs:
+
+```bash
+curl -fLO https://github.com/AlexVachon/quirk/releases/download/v7.100.0/quirk_7.100.0_amd64.deb
+sudo apt install ./quirk_7.100.0_amd64.deb
+```
+
+Other Linux (x86_64), one line:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh

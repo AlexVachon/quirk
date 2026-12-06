@@ -70,7 +70,7 @@ static std::string self_binary();
 
 namespace qpm {
 
-constexpr const char* QUIRK_VERSION = "7.99.0";
+constexpr const char* QUIRK_VERSION = "7.100.0";
 
 namespace fs = std::filesystem;
 
@@ -5901,6 +5901,31 @@ inline bool quirk_is_dev_build() {
     return false;
 }
 
+// The system package manager this compiler was installed by ("apt" for the
+// .deb, which writes the name to <prefix>/.installed-by beside bin/), or "".
+// Such an install is updated by that package manager: `compiler update`
+// would put a second, newer copy in ~/.quirk, off PATH, the old one still
+// the one run.
+inline std::string quirk_installed_by() {
+    std::string exe = qpm::self_binary();
+    if (exe.empty() || exe == "quirk") return "";
+    std::ifstream f(fs::path(exe).parent_path().parent_path() / ".installed-by");
+    std::string name;
+    if (!(f >> name)) return "";
+    return name;
+}
+
+// How to update a package-manager install to `tag` (vX.Y.Z), one command a
+// line.
+inline std::vector<std::string> quirk_package_update_steps(const std::string& tag) {
+    std::string v = tag.size() > 1 && tag[0] == 'v' ? tag.substr(1) : tag;
+    std::string deb = "quirk_" + v + "_amd64.deb";
+    return {
+        "curl -fLO https://github.com/AlexVachon/quirk/releases/download/" + tag + "/" + deb,
+        "sudo apt install ./" + deb,
+    };
+}
+
 // The releases-API response from the last quirk_fetch_latest_tag, kept so
 // `compiler update` can read asset sizes from it instead of paying another
 // round trip per file.
@@ -6047,9 +6072,14 @@ inline void maybe_announce_update() {
               << log::dim("  ↑ ") << "A new Quirk release is available: "
               << log::bold(QUIRK_VERSION) << " → " << log::bold(c.latest_tag)
               << "\n"
-              << log::dim("    run `quirk compiler update` to upgrade, or set "
-                          "QUIRK_NO_UPDATE_CHECK=1 to silence this.")
+              << (quirk_installed_by().empty()
+                    ? log::dim("    run `quirk compiler update` to upgrade, or set "
+                               "QUIRK_NO_UPDATE_CHECK=1 to silence this.")
+                    : log::dim("    installed with " + quirk_installed_by() + "; to upgrade:"))
               << "\n";
+    if (!quirk_installed_by().empty())
+        for (const std::string& step : quirk_package_update_steps(c.latest_tag))
+            std::cerr << "      " << step << "\n";
     c.last_shown_at = now;
     quirk_write_update_cache(c);
 }
@@ -6435,6 +6465,31 @@ static int cmd_compiler(const std::vector<std::string>& args) {
         const bool inVenv      = is_active_venv();
         const bool targetVenv  = inVenv && !forceGlobal;
         const bool targetGlobal = !inVenv || forceGlobal;
+
+        // Installed by apt (the .deb): updated by apt, not into ~/.quirk.
+        const std::string installedBy = quirk_installed_by();
+        if (targetGlobal && !installedBy.empty() && !std::getenv("INSTALL_DIR")) {
+            std::string tag = version;
+            if (tag.empty()) {
+                tag = quirk_fetch_latest_tag(30);
+                int cmp = tag.empty() ? 1 : quirk_compare_versions(tag, QUIRK_VERSION);
+                if (cmp <= 0 && !force) {
+                    if (cmp == 0) log::ok("quirk " + std::string(QUIRK_VERSION) + " is already the latest release");
+                    else log::note("running " + std::string(QUIRK_VERSION) + ", newer than the latest release " + tag);
+                    return 0;
+                }
+            }
+            log::err("this quirk was installed with " + installedBy + ": update it with " + installedBy
+                     + " (`compiler " + sub + "` would install a second copy in ~/.quirk)");
+            if (!tag.empty())
+                for (const std::string& step : quirk_package_update_steps(tag))
+                    std::cerr << "    " << step << "\n";
+            else
+                std::cerr << "    " << log::dim("the .deb of each release: https://github.com/AlexVachon/quirk/releases") << "\n";
+            std::cerr << "    " << log::dim("(INSTALL_DIR=~/.quirk quirk compiler " + sub
+                                         + " installs a copy of your own anyway)") << "\n";
+            return 1;
+        }
 
         if (version.empty()) {
             log::step("Checking", "for the latest compiler release");

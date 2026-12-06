@@ -9,6 +9,9 @@ name: Test
 #               (tools/rehearse_release.sh). Fails on any SIGSEGV, ICE,
 #               LLVM verifier abort, or wrong output.
 #
+#   distros   — the test job's Linux tarball run on Ubuntu 24.04 and
+#               Debian 12 with only INSTALL.md's run-time libraries.
+#
 #   macos     — the macOS arm64 build, probes and release rehearsal,
 #               so a macOS-only break shows up here instead of in the
 #               release build after the tag is out (v7.0.1).
@@ -282,6 +285,18 @@ jobs:
         # transitive deps install, repeat installs and the cache are used.
         run: tools/check_install.sh
 
+      - name: Package for the newer-distro check
+        # The tarball release.yml would ship, for the `distros` job.
+        run: |
+          v=$(QUIRK_HOME="$PWD/quirk-compiler" quirk-compiler/bin/quirk --version | awk '{print $2}')
+          mkdir -p dist && quirk-compiler/tools/package_release.sh "$v" linux-x86_64 "$PWD/dist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-tarball
+          path: dist/*.tar.gz
+          retention-days: 3
+
       - name: Run mutation fuzzer
         id: fuzz
         working-directory: quirk-compiler
@@ -315,6 +330,29 @@ jobs:
           path: quirk-compiler/tools/fuzz_findings/
           if-no-files-found: ignore
           retention-days: 7
+
+  # The Linux tarball (built on Ubuntu 20.04 for its old glibc) run on newer
+  # distros with only what INSTALL.md lists: a library the build links that a
+  # newer system lacks fails here, not on a user's machine (7.98.0 needed
+  # libssl.so.1.1). tools/check_distro.sh.
+  distros:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:12"]
+    container:
+      image: ${{ matrix.image }}
+      options: --dns 8.8.8.8 --dns 1.1.1.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-tarball
+          path: dist
+      - name: Run the tarball
+        run: bash quirk-compiler/tools/check_distro.sh dist/*.tar.gz
 
   # The VS Code extension's analyzers under plain Node (quirk-vscode/test):
   # lint fixtures (expected warnings, and none elsewhere), every stdlib file

@@ -187,7 +187,7 @@ if [ "$os" = "linux" ] && command -v ldd >/dev/null 2>&1; then
         echo "Missing system libraries — quirk won't start until they're installed:"
         for lib in $missing; do
             case "$lib" in
-                libLLVM-14*) hint="LLVM 14 (Debian / Ubuntu: libllvm14 — on Ubuntu 20.04 from apt.llvm.org)" ;;
+                libLLVM-14*) hint="LLVM 14 (Debian / Ubuntu: libllvm14, on 24.04 libllvm14t64 — on 20.04 from apt.llvm.org)" ;;
                 libgc.so*)   hint="Boehm GC (Debian / Ubuntu: libgc1, on 20.04 libgc1c2; Fedora: gc)" ;;
                 libssl*|libcrypto*) hint="OpenSSL ${lib##*.so.} (Debian / Ubuntu: libssl${lib##*.so.})" ;;
                 *)           hint="" ;;
@@ -195,6 +195,13 @@ if [ "$os" = "linux" ] && command -v ldd >/dev/null 2>&1; then
             echo "    $lib  ${hint}"
         done
         echo "  See https://github.com/${QUIRK_REPO}/blob/main/INSTALL.md#requirements"
+        echo
+    fi
+    # OpenSSL is loaded when first used (7.99.0+), so ldd doesn't list it.
+    if command -v ldconfig >/dev/null 2>&1 \
+       && ! ldconfig -p 2>/dev/null | grep -qE 'libssl\.so\.(3|1\.1) '; then
+        echo "OpenSSL not found — needed for hashes, secure random and https:"
+        echo "    Debian / Ubuntu: sudo apt install libssl3   (24.04: libssl3t64; 20.04: libssl1.1)"
         echo
     fi
     tools=""

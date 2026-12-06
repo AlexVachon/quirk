@@ -65,15 +65,27 @@ the optional features:
 
 | Needed for | Library / tool | Debian / Ubuntu package |
 |------------|----------------|-------------------------|
-| running anything | LLVM 14 (`libLLVM-14.so.1`) | `libllvm14` |
+| running anything | LLVM 14 (`libLLVM-14.so.1`) | `libllvm14` (Ubuntu 24.04: `libllvm14t64`) |
 | running anything | Boehm GC (`libgc.so.1`) | `libgc1` (Ubuntu 20.04: `libgc1c2`) |
-| running anything | OpenSSL 1.1 (`libssl.so.1.1`, `libcrypto.so.1.1`) | `libssl1.1` |
+| hashes, secure random, TLS (`crypto`, `https://`) | OpenSSL 3 or 1.1 (`libssl.so.3` / `.so.1.1`) | `libssl3` (Ubuntu 24.04: `libssl3t64`; Ubuntu 20.04: `libssl1.1`) |
 | `quirk -o`, `quirk bundle`, the build cache | `llc-14`, `gcc`, the GC's link library | `llvm-14 gcc libgc-dev` |
 | `use window` / `use ui` | SDL2 (`libSDL2-2.0.so.0`) | `libsdl2-2.0-0` |
 | `quirk install` from git | git | `git` |
 
-On **Ubuntu 20.04** (and WSL's default Ubuntu-20.04), LLVM 14 isn't in the
-default archive; add the LLVM apt repository first:
+**Ubuntu 24.04** (WSL's default Ubuntu):
+
+```bash
+sudo apt-get install -y libllvm14t64 libgc1 libssl3t64 llvm-14 gcc libgc-dev libsdl2-2.0-0
+```
+
+**Ubuntu 22.04, Debian 12:**
+
+```bash
+sudo apt-get install -y libllvm14 libgc1 libssl3 llvm-14 gcc libgc-dev libsdl2-2.0-0
+```
+
+**Ubuntu 20.04**: LLVM 14 isn't in the default archive; add the LLVM apt
+repository first:
 
 ```bash
 curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/llvm-archive-keyring.gpg
@@ -83,9 +95,12 @@ sudo apt-get update
 sudo apt-get install -y libllvm14 libgc1c2 libssl1.1 llvm-14 gcc libgc-dev libsdl2-2.0-0
 ```
 
-> **Known issue:** the prebuilt `runtime.so` is linked against OpenSSL 1.1,
-> which Ubuntu 22.04+ and Debian 12+ no longer ship (they have OpenSSL 3).
-> There, build from source (below) until a release loads either version.
+OpenSSL is loaded when first used, so a program that doesn't hash, make
+random tokens or speak TLS runs without it; the first call that needs it
+says what to install. (Before 7.99.0 `runtime.so` needed OpenSSL 1.1
+exactly, and didn't load on Ubuntu 22.04+ / Debian 12+.) Distros without
+an LLVM 14 package (Debian 13, Ubuntu 25.04+): build from source against
+LLVM 14 from apt.llvm.org.
 
 To see what's missing on a machine: `ldd ~/.quirk/bin/quirk ~/.quirk/bin/runtime.so | grep "not found"`.
 
@@ -177,9 +192,7 @@ everything working: the compiler, the stdlib, the VS Code extension, and
    curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
    ```
    and add the two `export` lines it prints to `~/.bashrc`.
-   `wsl --install -d Ubuntu` now gives Ubuntu 24.04, which has no OpenSSL
-   1.1 (see the known issue there): until that's fixed, use
-   `wsl --install -d Ubuntu-20.04` or build from source.
+   (`wsl --install -d Ubuntu` gives Ubuntu 24.04: its line is there.)
 3. **VS Code:** install VS Code on Windows, then the **WSL** extension
    (`ms-vscode-remote.remote-wsl`). In the Ubuntu terminal, `cd` to your
    project and run `code .` — VS Code opens connected to WSL. Install the
@@ -298,7 +311,9 @@ If you see `Error: could not load runtime.so`, the `quirk` binary couldn't find 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | `error while loading shared libraries: libLLVM-14.so.1` | LLVM 14 not installed | `apt install libllvm14` (Ubuntu 20.04: from apt.llvm.org, see [Requirements](#requirements)) |
-| `could not load runtime.so` … `libssl.so.1.1` / `libgc.so.1` | OpenSSL 1.1 / Boehm GC not installed | `apt install libssl1.1` / `libgc1` (20.04: `libgc1c2`) — no `libssl1.1` on Ubuntu 22.04+ / Debian 12+: build from source |
+| `could not load runtime.so` … `libgc.so.1` | Boehm GC not installed | `apt install libgc1` (20.04: `libgc1c2`) |
+| `RuntimeError: OpenSSL not found` | OpenSSL not installed | `apt install libssl3` (24.04: `libssl3t64`; 20.04: `libssl1.1`) |
+| `could not load runtime.so` … `libssl.so.1.1` | a release before 7.99.0 on Ubuntu 22.04+ / Debian 12+ | install 7.99.0 or later |
 | `llvm-config-14: not found` (source build) | LLVM 14 dev tools missing, or elsewhere | `apt install llvm-14 llvm-14-dev`; or `make LLVM_CONFIG=/path/to/llvm-config` |
 | `gc.h: No such file` / `-lgc` not found | libgc-dev missing | `apt install libgc-dev` |
 | `quirk -o` fails: `llc-14: not found` / `gcc: not found` | AOT tools missing | `apt install llvm-14 gcc libgc-dev` |

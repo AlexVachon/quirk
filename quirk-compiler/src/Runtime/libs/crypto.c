@@ -2,12 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <gc.h>
-#include <openssl/md5.h>
-#include <openssl/sha.h>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-#include <openssl/crypto.h>
+#include "openssl_load.h"     // (OpenSSL: loaded when first used, on Linux)
 #include <stdint.h>
 #include "../types.h"
 
@@ -16,7 +11,7 @@
 //  Naming: Crypto_<name>  (matches `linkageName = "Crypto_<name>"` from
 //  Parser::computeModulePrefix for libs/crypto/index.quirk).
 //
-//  Uses OpenSSL's libcrypto (linked via CMake) for correctness and speed.
+//  Uses OpenSSL's libcrypto (loaded when first used on Linux: openssl_load.h).
 //  All hash functions take a String, return the digest as a lowercase hex
 //  String (so callers can compare or store directly without further decoding).
 // ---------------------------------------------------------------------------

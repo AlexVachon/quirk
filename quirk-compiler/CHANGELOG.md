@@ -5,6 +5,25 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.99.0] — 2026-12-06 — the Linux build runs on newer distros
+
+- **OpenSSL loaded when first used (Linux).** `runtime.so` no longer links
+  OpenSSL: the first hash, secure random or TLS call loads `libssl.so.3`,
+  else `libssl.so.1.1` (`src/Runtime/libs/openssl_load.h`). The release is
+  built on Ubuntu 20.04 for its old glibc, so it needed `libssl.so.1.1`
+  and didn't start at all on Ubuntu 22.04+ / Debian 12+ (WSL's default
+  Ubuntu 24.04 included), which only ship OpenSSL 3. Without OpenSSL a
+  program still runs; the first call that needs it raises a RuntimeError
+  that says what to install. macOS and Windows still link it.
+- **Install guide.** The prebuilt install's run-time libraries, with the
+  `apt` line for Ubuntu 20.04 / 22.04 / 24.04 and Debian 12; `install.sh`
+  lists any that are missing (and `llc-14` / `gcc` for `-o`). The source
+  build steps use `make` (they named a `CMakeLists.txt` there isn't);
+  `setup.sh` installs `libssl-dev`; `--version=` to pin a release.
+- **CI: `distros` job.** The Linux tarball is run on Ubuntu 24.04 and
+  Debian 12 with only those libraries: hello, hashes without and with
+  OpenSSL 3, scrypt, HMAC, an https request.
+
 ## [7.98.0] — 2026-12-03 — `quirk lsp`: completion by place
 
 - **quirk-ls 0.14.1.** In a struct's body, completion offers `define` and

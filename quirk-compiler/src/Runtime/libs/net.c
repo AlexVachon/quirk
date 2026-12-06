@@ -33,8 +33,7 @@
 #include "../types.h"
 #endif
 
-#include <openssl/ssl.h>
-#include <openssl/err.h>
+#include "openssl_load.h"     // (OpenSSL: loaded when first used, on Linux)
 
 
 int64_t Net_socket() {

@@ -10,8 +10,9 @@ name: Test
 #               LLVM verifier abort, or wrong output.
 #
 #   distros   — the test job's Linux tarball run on Ubuntu 24.04 and
-#               Debian 12 with only INSTALL.md's run-time libraries, then
-#               its .deb installed with apt.
+#               Debian 12 with only INSTALL.md's run-time libraries, its
+#               .deb installed with apt, and install.sh's first install on
+#               bare Ubuntu 20.04 / 22.04 / 24.04 and Debian 12.
 #
 #   macos     — the macOS arm64 build, probes and release rehearsal,
 #               so a macOS-only break shows up here instead of in the
@@ -347,6 +348,12 @@ jobs:
       matrix:
         image: ["ubuntu:24.04", "debian:12"]
         what: [tarball, deb]
+        include:
+          # install.sh, a first install on bare systems (20.04: LLVM from apt.llvm.org)
+          - { image: "ubuntu:20.04", what: installer }
+          - { image: "ubuntu:22.04", what: installer }
+          - { image: "ubuntu:24.04", what: installer }
+          - { image: "debian:12", what: installer }
     container:
       image: ${{ matrix.image }}
       options: --dns 8.8.8.8 --dns 1.1.1.1
@@ -360,6 +367,8 @@ jobs:
         run: |
           if [ "${{ matrix.what }}" = deb ]; then
             bash quirk-compiler/tools/check_distro.sh --deb dist/*.deb
+          elif [ "${{ matrix.what }}" = installer ]; then
+            bash quirk-compiler/tools/check_distro.sh --installer install.sh dist/*.tar.gz
           else
             bash quirk-compiler/tools/check_distro.sh dist/*.tar.gz
           fi

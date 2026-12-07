@@ -10,10 +10,17 @@
 #   --deb <deb>   the .deb (tools/package_deb.sh) installed with apt, which
 #                 must bring what it needs by itself; run from /usr/bin with
 #                 no QUIRK_HOME; apt remove leaves nothing.
+#   --installer <install.sh> <tarball>
+#                 a first install with install.sh on a bare system (curl
+#                 only), as a user with sudo: it installs the system
+#                 libraries (on Ubuntu 20.04, from apt.llvm.org), adds quirk
+#                 to ~/.bashrc, and a new shell runs everything; run again,
+#                 it changes nothing.
 #
 # Usage (inside a ubuntu:24.04 / debian:12 container, as root):
 #   tools/check_distro.sh <quirk-X.Y.Z-linux-x86_64.tar.gz>
 #   tools/check_distro.sh --deb <quirk_X.Y.Z_amd64.deb>
+#   tools/check_distro.sh --installer <install.sh> <quirk-X.Y.Z-linux-x86_64.tar.gz>
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -50,6 +57,50 @@ TLS_OUT="true false
 200"
 
 apt-get update -qq
+
+if [ "${1:-}" = "--installer" ]; then
+    # (copies in $work: the user below may not read the CI workspace)
+    cp "${2:?usage: check_distro.sh --installer <install.sh> <tarball>}" "$work/install.sh"
+    cp "${3:?usage: check_distro.sh --installer <install.sh> <tarball>}" "$work/"
+    script="$work/install.sh"
+    tarball="$work/$(basename "$3")"
+    echo "── install.sh, first install (a user with sudo; curl only)"
+    apt-get install -y -qq --no-install-recommends curl ca-certificates sudo >/dev/null
+    useradd -m -s /bin/bash dev
+    echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev
+    chmod 755 "$work" && chmod 644 "$work"/*.quirk "$tarball" "$script"
+    as_dev() { su - dev -c "$1"; }
+    as_dev "QUIRK_INSTALL_TARBALL='$tarball' sh '$script' </dev/null" || fail "install.sh failed"
+    grep -q 'Quirk (install.sh)' /home/dev/.bashrc || fail "install.sh didn't add quirk to ~/.bashrc"
+    # A new terminal: an interactive bash, which reads ~/.bashrc.
+    in_shell() { su - dev -c "bash -ic '$1' 2>/dev/null"; }
+    in_shell 'command -v quirk' | grep -q '/home/dev/.quirk/bin/quirk' || fail "a new shell doesn't find quirk"
+    in_shell 'quirk --version'
+    [ "$(in_shell "quirk $work/hello.quirk")" = "hello from quirk" ] || fail "installer: hello"
+    out=$(in_shell "quirk $work/tls.quirk")
+    [ "$out" = "$TLS_OUT" ] || fail "installer: scrypt / HMAC / TLS: $out"
+    out=$(in_shell "cd ~ && quirk -o hello $work/hello.quirk && ./hello")
+    [ "$out" = "hello from quirk" ] || fail "installer: quirk -o: $out"
+    cat > "$work/win.quirk" <<'EOF'
+use ui
+define main() -> void {
+    app := ui.App("t", 200, 100, headless=true)
+    app.root = ui.Label("hi")
+    app.layout()
+    app.draw()
+    print("window ok")
+    app.close()
+}
+EOF
+    chmod 644 "$work/win.quirk"
+    [ "$(in_shell "quirk $work/win.quirk")" = "window ok" ] || fail "installer: ui (SDL2)"
+    # Again: nothing to install, the profile not added twice.
+    out=$(as_dev "QUIRK_INSTALL_TARBALL='$tarball' sh '$script' </dev/null")
+    grep -q "all there" <<<"$out" || fail "installer, run again: expected 'all there': $out"
+    [ "$(grep -c 'Quirk (install.sh)' /home/dev/.bashrc)" = 1 ] || fail "installer, run again: ~/.bashrc changed twice"
+    echo "── install.sh ok on $PRETTY_NAME"
+    exit 0
+fi
 
 if [ "${1:-}" = "--deb" ]; then
     deb=$(readlink -f "${2:?usage: check_distro.sh --deb <deb>}")

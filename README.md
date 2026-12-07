@@ -15,28 +15,24 @@ Quirk is a compiled, statically-typed language with Python-like syntax, struct-b
 
 ## Install
 
-Debian / Ubuntu (x86_64): the `.deb`, which brings the libraries it needs:
-
-```bash
-curl -fLO https://github.com/AlexVachon/quirk/releases/download/v7.100.0/quirk_7.100.0_amd64.deb
-sudo apt install ./quirk_7.100.0_amd64.deb
-```
-
-Other Linux (x86_64), one line:
+Linux (x86_64) and macOS (Apple Silicon), one command:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
 ```
 
-It needs a few system libraries first (LLVM 14, Boehm GC, OpenSSL; SDL2 for windows): see [INSTALL.md → Requirements](INSTALL.md#prebuilt-install) for the `apt` line. The installer lists any that are missing.
-
-Drops the compiler + runtime + stdlib into `~/.quirk/`. After it runs, add the two `export` lines it prints to your shell profile, reopen the shell, then:
+It installs everything Quirk needs: the system libraries (LLVM 14, the
+Boehm GC, OpenSSL, SDL2 and the tools for `quirk -o`, with apt or
+Homebrew; sudo asks for your password), the compiler and standard library
+in `~/.quirk/`, and the two lines in your shell profile. Then open a new
+terminal:
 
 ```bash
 quirk --version
 ```
 
-Source builds, other platforms, and dependency lists: see [INSTALL.md](INSTALL.md).
+Debian / Ubuntu also have a `.deb` with each release, other platforms and
+source builds: see [INSTALL.md](INSTALL.md).
 
 **On Windows**, use WSL: `wsl --install -d Ubuntu`, then run the same command inside Ubuntu — see [INSTALL.md → Windows (WSL)](INSTALL.md#windows-wsl). VS Code's WSL mode and `window` / `ui` windows work there.
 

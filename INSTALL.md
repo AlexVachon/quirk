@@ -4,11 +4,55 @@ Quirk is a self-hosted language compiler built on LLVM 14. It produces native bi
 
 ---
 
-## Debian / Ubuntu: the .deb (recommended)
+## Install (Linux x86_64, macOS arm64)
 
-From 7.100.0 every release has a `.deb`; apt installs the libraries it
-needs (LLVM 14, the Boehm GC, OpenSSL, and the tools for `quirk -o`) with
-it. Ubuntu 22.04 / 24.04, Debian 12, WSL's Ubuntu:
+```bash
+curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
+```
+
+One command, everything a first install needs:
+
+1. **The system libraries**, whatever is missing: LLVM 14, the Boehm GC and
+   OpenSSL (what the compiler loads), `llvm-14` + `gcc` + `libgc-dev` (for
+   `quirk -o`), SDL2 (`use window` / `use ui`) and git. With apt on Debian /
+   Ubuntu (sudo asks for your password; on Ubuntu 20.04 it adds LLVM's apt
+   repository), with Homebrew on macOS. Nothing is upgraded or removed.
+2. **Quirk** (compiler + runtime + standard library) into `~/.quirk/`.
+3. **Your shell profile**: `QUIRK_HOME` and `PATH`, once, in `~/.bashrc`,
+   `~/.zshrc` (or fish's `conf.d`).
+4. **A check** that it runs.
+
+Then open a new terminal and run `quirk --version`. Running it again
+updates Quirk and changes nothing else. Tested on every push on fresh
+Ubuntu 20.04, 22.04, 24.04 and Debian 12.
+
+Options (after `sh -s --`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh -s -- --version=v7.101.0
+```
+
+| Flag | |
+|------|---|
+| `--version=vX.Y.Z` | a specific release (default: the latest) |
+| `--dir=<path>` | install somewhere else than `~/.quirk` |
+| `--no-deps` | don't install system libraries (it says what's missing) |
+| `--no-modify-path` | don't touch your shell profile (it prints the two lines) |
+| `--with-extension` | also the VS Code extension (`--code-cmd=codium` / `cursor` for another editor) |
+
+Other Linux distributions (not apt): install LLVM 14 (`libLLVM-14.so.1`),
+the Boehm GC and OpenSSL with your package manager first — see
+[Requirements](#prebuilt-install) — or build from source. **Windows:** a
+native build (experimental) — see [Windows (native)](#windows-native) — or
+WSL, see [Windows (WSL)](#windows-wsl).
+
+---
+
+## Debian / Ubuntu: the .deb
+
+Every release from 7.100.0 also has a `.deb`, which installs Quirk for
+all users in `/usr/lib/quirk` (`quirk` in `/usr/bin`) and brings the
+libraries it needs with apt. Ubuntu 22.04 / 24.04, Debian 12, WSL's Ubuntu:
 
 ```bash
 curl -fLO https://github.com/AlexVachon/quirk/releases/download/v7.100.0/quirk_7.100.0_amd64.deb
@@ -26,48 +70,9 @@ update` prints the two commands); to remove, `sudo apt remove quirk`. For
 On **Ubuntu 20.04**, add the LLVM apt repository first (see
 [Requirements](#prebuilt-install)): its archive has no LLVM 14.
 
-**Coming from the one-liner install?** Remove the old copy so it doesn't
-shadow this one: `rm -rf ~/.quirk/bin ~/.quirk/packages`, and delete the
-`QUIRK_HOME` / `PATH` lines it had you add to your shell profile.
-
----
-
-## One-liner install (prebuilt binary, Linux x86_64)
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
-```
-
-Drops the compiler + runtime + stdlib into `~/.quirk/`. After it runs, add the two `export` lines it prints to your shell profile.
-
-**Install the system libraries first.** The prebuilt binaries use the
-system's LLVM 14, Boehm GC and OpenSSL (they aren't bundled); see
-[Requirements → Prebuilt install](#prebuilt-install). The installer checks
-for them and lists any that are missing.
-
-To install a specific version:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh -s -- --version=v7.98.0
-```
-
-To also install the **VSCode extension** in one go (requires the `code` CLI on PATH):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh -s -- --with-extension
-```
-
-For VSCodium / Cursor / Theia, point at the right CLI:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh -s -- --with-extension --code-cmd=codium
-```
-
-If you don't pass `--with-extension`, the installer just prints the link to grab the `.vsix` manually. `--install-extension` still works as a legacy alias.
-
-Other platforms (macOS, ARM): build from source — see below. **Windows:**
-a native build (experimental) — see [Windows (native)](#windows-native) —
-or WSL, see [Windows (WSL)](#windows-wsl).
+**Coming from the `install.sh` install?** Remove the old copy so it
+doesn't shadow this one: `rm -rf ~/.quirk/bin ~/.quirk/packages`, and
+delete the `# Quirk (install.sh)` lines from your shell profile.
 
 ---
 
@@ -89,7 +94,8 @@ Both are needed at run time. `quirk` resolves `runtime.so` from its own director
 ### Prebuilt install
 
 What `quirk` and `runtime.so` load when they start, plus what's needed for
-the optional features:
+the optional features. `install.sh` installs all of them on Debian / Ubuntu
+and macOS; this is for other systems, `--no-deps`, or installing by hand:
 
 | Needed for | Library / tool | Debian / Ubuntu package |
 |------------|----------------|-------------------------|
@@ -213,11 +219,11 @@ everything working: the compiler, the stdlib, the VS Code extension, and
    ```
    Restart when asked, then open **Ubuntu** from the Start menu and pick a
    user name and password.
-2. **Install Quirk inside Ubuntu** with the `.deb`, as in
-   [Debian / Ubuntu](#debian--ubuntu-the-deb-recommended), plus
-   `sudo apt install libsdl2-2.0-0` for `use window` / `use ui`. (Or the
-   one-liner below, after the libraries in
-   [Requirements → Prebuilt install](#prebuilt-install).)
+2. **Install Quirk inside Ubuntu**, as on Linux:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/AlexVachon/quirk/main/install.sh | sh
+   ```
+   then open a new Ubuntu terminal.
 3. **VS Code:** install VS Code on Windows, then the **WSL** extension
    (`ms-vscode-remote.remote-wsl`). In the Ubuntu terminal, `cd` to your
    project and run `code .` — VS Code opens connected to WSL. Install the
@@ -232,7 +238,7 @@ folder in Windows Explorer.
 
 ---
 
-## Quick install (Ubuntu / Debian / WSL)
+## Build from source (Ubuntu / Debian / WSL)
 
 ```bash
 git clone https://github.com/AlexVachon/quirk.git

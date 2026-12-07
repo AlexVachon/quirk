@@ -5,6 +5,20 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.105.0] — 2026-12-07 — ui 1.26.0: drawn icons, richer tree rows
+
+- **Drawn icons** (`ui.draw_icon(win, name, cx, cy, size, ink)`, `ui.has_icon`):
+  check, plus, minus, discard, open_file, refresh, more, close, chevrons,
+  branch, sync — line icons drawn with the smooth shapes, sharp at any
+  size, DPI or zoom. A `ToolButton`'s `icon` may name one (not only an
+  image file); `Button(icon="check")` draws one before its text.
+- **`TreeView` rows that say more** (flat trees, as VS Code's Source
+  Control): `detail` (a dimmed text after the name), `decoration` (a
+  letter at the right end tinting the name, or a count on a pill), and
+  `actions` — buttons shown on the hovered and the selected row, a click
+  running theirs and not the row's, with their tooltip and a hand pointer.
+  The Quirk IDE's Source Control view is built with them.
+
 ## [7.104.0] — 2026-12-07 — window zoom
 
 - **`Window.set_zoom(z)` / `zoom()`** (window 1.14.0): the whole window

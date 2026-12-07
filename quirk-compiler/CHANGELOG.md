@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.104.0] — 2026-12-07 — window zoom
+
+- **`Window.set_zoom(z)` / `zoom()`** (window 1.14.0): the whole window
+  drawn `z` times as big (0.25 to 8), as an editor's Ctrl+= / Ctrl+- does.
+  It is the renderer's scale, so text and shapes stay sharp; the window
+  keeps its size, so its logical `width()` / `height()` shrink by as much,
+  and a `resize` event follows for the program to lay out again. Mouse
+  events, title-bar hit areas and the input method's box follow it. It
+  multiplies `QUIRK_UI_SCALE`'s factor. The Quirk IDE's View: Zoom In /
+  Out / Reset use it.
+
 ## [7.103.0] — 2026-12-07 — inlay hints in `quirk lsp`
 
 - **`quirk lsp` shows inferred types in the text** (quirk-ls 0.15.0,

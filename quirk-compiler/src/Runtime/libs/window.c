@@ -1324,6 +1324,37 @@ int64_t Window_set_pointer_raw(int64_t id) {
     return 1;
 }
 
+// Zoom (an editor's Ctrl+= / Ctrl+-): everything drawn `zoom` times as big —
+// logical pixels grow, the window keeps its size, so the program sees a
+// smaller logical size: a resize event is queued for it to lay out again.
+// It multiplies QUIRK_UI_SCALE's factor. 0.25 .. 8; 1 if it could.
+int64_t Window_set_zoom_raw(int64_t h, double zoom) {
+    QWin* w = qwin_get(h);
+    if (!w || !qsdl.RenderSetScale) return 0;
+    if (zoom < 0.25) zoom = 0.25;
+    if (zoom > 8) zoom = 8;
+    float ui = qwin_env_scale() * (float)zoom;
+    if (fabsf(ui - w->ui) < 0.0001f) return 1;
+    w->ui = ui;
+    qwin_rescale(w);
+    int ww = 0, wh = 0;
+    qsdl.GetWindowSize(w->win, &ww, &wh);
+    QWinEvent ev;
+    memset(&ev, 0, sizeof ev);
+    ev.kind = QEV_RESIZE;
+    ev.a = qwin_to_logical(w, ww);
+    ev.b = qwin_to_logical(w, wh);
+    qwin_push(w, &ev);
+    return 1;
+}
+
+// The zoom set_zoom gave (1: none).
+double Window_zoom_raw(int64_t h) {
+    QWin* w = qwin_get(h);
+    if (!w) return 1.0;
+    return (double)(w->ui / qwin_env_scale());
+}
+
 // 0 (invisible) .. 1; 1 if this platform can do it.
 int64_t Window_set_opacity_raw(int64_t h, double opacity) {
     QWin* w = qwin_get(h);

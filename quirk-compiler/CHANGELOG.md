@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.102.1] — 2026-12-07 — `String.replace` in linear time
+
+- **`String.replace` / `String.remove` were quadratic**: for each character
+  they searched the whole rest of the string for the next match. On a
+  2 MB string with nothing to replace, `text.replace("\r\n", "\n")` took
+  57 seconds; it takes 1 ms now (a 51,000-line file took 55 s to open in
+  the Quirk IDE's editor, which does exactly that). Probe
+  `p205_replace_big_string` checks both are right and fast.
+
 ## [7.102.0] — 2026-12-07 — a Windows installer
 
 - **`QuirkSetup-X.Y.Z.exe` with every release** (Inno Setup,

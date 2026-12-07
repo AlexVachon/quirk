@@ -1016,59 +1016,49 @@ String* Core_String_String_trim(String* self) {
     return make_String_taking_ownership(temp);
 }
 
+/* Every `old` in `s` (n bytes) swapped for `rep` (rep_len bytes; NULL: taken
+   out). Linear: strstr jumps from one match to the next, the text between
+   them copied in one go. */
+static String* string_replace_all(const char* s, int64_t n, const char* old,
+                                  int64_t old_len, const char* rep, int64_t rep_len) {
+    int64_t count = 0;
+    for (const char* p = s; (p = strstr(p, old)); p += old_len)
+        count++;
+    if (count == 0)
+        return make_String(s);
+    int64_t out_len = n + count * (rep_len - old_len);
+    char* result = (char*)malloc(out_len + 1);
+    char* dest = result;
+    const char* src = s;
+    for (const char* hit; (hit = strstr(src, old)); src = hit + old_len) {
+        memcpy(dest, src, hit - src);
+        dest += hit - src;
+        if (rep_len > 0) {
+            memcpy(dest, rep, rep_len);
+            dest += rep_len;
+        }
+    }
+    int64_t rest = (int64_t)strlen(src);
+    memcpy(dest, src, rest);
+    dest[rest] = '\0';
+    return make_String_taking_ownership(result);
+}
+
 String* Core_String_String_replace(String* self, String* old_str, String* new_str) {
     if (!self || !self->buffer || !old_str || !new_str)
         return make_String("");
-    int count = 0;
-    char* tmp = self->buffer;
-    int64_t old_len = old_str->length;
-    if (old_len == 0)
+    if (old_str->length == 0)
         return make_String(self->buffer);
-    while ((tmp = strstr(tmp, old_str->buffer))) {
-        count++;
-        tmp += old_len;
-    }
-    int64_t new_len = self->length + (count * (new_str->length - old_len));
-    char* result = (char*)malloc(new_len + 1);
-    char* src = self->buffer;
-    char* dest = result;
-    while (*src) {
-        if (strstr(src, old_str->buffer) == src) {
-            strcpy(dest, new_str->buffer);
-            dest += new_str->length;
-            src += old_len;
-        } else {
-            *dest++ = *src++;
-        }
-    }
-    *dest = '\0';
-    return make_String_taking_ownership(result);
+    return string_replace_all(self->buffer, self->length, old_str->buffer, old_str->length,
+                              new_str->buffer ? new_str->buffer : "", new_str->buffer ? new_str->length : 0);
 }
 
 String* Core_String_String_remove(String* self, String* sub) {
     if (!self || !self->buffer || !sub || !sub->buffer)
         return make_String("");
-    int64_t sub_len = sub->length;
-    if (sub_len == 0)
+    if (sub->length == 0)
         return make_String(self->buffer);
-    int count = 0;
-    char* tmp = self->buffer;
-    while ((tmp = strstr(tmp, sub->buffer))) {
-        count++;
-        tmp += sub_len;
-    }
-    int64_t new_len = self->length - (count * sub_len);
-    char* result = (char*)malloc(new_len + 1);
-    char* src = self->buffer;
-    char* dest = result;
-    while (*src) {
-        if (strstr(src, sub->buffer) == src)
-            src += sub_len;
-        else
-            *dest++ = *src++;
-    }
-    *dest = '\0';
-    return make_String_taking_ownership(result);
+    return string_replace_all(self->buffer, self->length, sub->buffer, sub->length, NULL, 0);
 }
 
 String* Core_String_String_repeat(String* self, int64_t n) {

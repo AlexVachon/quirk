@@ -1,0 +1,27 @@
+// String.replace / remove on a big string: linear (they were quadratic,
+// opening a 2 MB file in the editor took ~55 s in "\r\n" -> "\n").
+use sys
+
+define fail(msg: String) -> void { print("FAIL: " + msg) }
+
+define main() -> void {
+    if "a-b-c".replace("-", "--") != "a--b--c" { fail("grow") }
+    if "aaa".replace("a", "") != "" { fail("to nothing") }
+    if "xxax".replace("xx", "y") != "yax" { fail("shrink") }
+    if "abc".replace("", "z") != "abc" { fail("empty old") }
+    if "abc".replace("q", "z") != "abc" { fail("no match") }
+    if "héllo wörld".replace("ö", "o") != "héllo world" { fail("utf-8") }
+    if "abab-ab".remove("ab") != "-" { fail("remove") }
+    if "abc".remove("") != "abc" { fail("remove empty") }
+    big := "line of text, nothing to swap\n".repeat(80000)
+    s := sys.now_ms()
+    same := big.replace("\r\n", "\n")
+    swapped := big.replace("text", "words")
+    gone := big.remove("of ")
+    ms := sys.now_ms() - s
+    if same != big { fail("no-match copy") }
+    if swapped.length() != big.length() + 80000 { fail("swapped length") }
+    if gone.length() != big.length() - 3 * 80000 { fail("removed length") }
+    if ms > 2000 { fail("slow: " + String(ms) + " ms") }
+    print("ok")
+}

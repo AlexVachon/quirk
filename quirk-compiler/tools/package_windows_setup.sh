@@ -33,7 +33,8 @@ trap 'rm -rf "$stage"' EXIT
 tar xzf "$tarball" -C "$stage"
 mkdir -p "$outdir"
 win() { cygpath -w "$1"; }
-"$iscc" /Q "/DAppVersion=$version" "/DSourceDir=$(win "$stage/$name")" \
+# (MSYS2_ARG_CONV_EXCL: Git Bash would turn the /D… switches into paths)
+MSYS2_ARG_CONV_EXCL='*' "$iscc" /Q "/DAppVersion=$version" "/DSourceDir=$(win "$stage/$name")" \
     "/DOutputDir=$(win "$outdir")" "/DLicenseFile=$(win "$compiler/../LICENSE")" \
     "$(win "$compiler/tools/windows_setup.iss")" >&2
 exe="$outdir/QuirkSetup-$version.exe"

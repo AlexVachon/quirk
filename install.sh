@@ -159,11 +159,13 @@ as_root() {
     fi
 }
 
-# The first of the names apt knows (Ubuntu 24.04 renamed libraries for
-# 64-bit time_t: libllvm14t64, libssl3t64; 20.04's GC is libgc1c2).
+# The first of the names apt can install (Ubuntu 24.04 renamed libraries
+# for 64-bit time_t: libllvm14t64, libssl3t64; 20.04's GC is libgc1c2).
+# A candidate version, not just a record: Ubuntu 20.04 knows libgc1 (other
+# packages name it) with "Candidate: (none)".
 apt_pick() {
     for p in "$@"; do
-        if apt-cache show "$p" >/dev/null 2>&1; then echo "$p"; return 0; fi
+        if apt-cache policy "$p" 2>/dev/null | grep -qE 'Candidate: [^(]'; then echo "$p"; return 0; fi
     done
     return 1
 }
@@ -183,7 +185,7 @@ apt_missing() {
         for p in $alts; do if apt_installed "$p"; then have=1; break; fi; done
         [ "$have" = 1 ] && continue
         # shellcheck disable=SC2086
-        if p=$(apt_pick $alts); then want="$want $p"; else unknown="$unknown $alts"; fi
+        if p=$(apt_pick $alts); then want="$want $p"; else unknown="$unknown ${alts%% *}"; fi
     done
 }
 
@@ -313,6 +315,17 @@ profile_lines() {
         printf 'export QUIRK_HOME="%s"\nexport PATH="$QUIRK_HOME/bin:$PATH"\n' "$INSTALL_DIR"
     fi
 }
+# Whether the profile already names the install dir: as a path, or as
+# $HOME/… / ${HOME}/… / ~/… (written by hand, or by an older installer).
+profile_has_quirk() {
+    grep -qF "$INSTALL_DIR" "$1" && return 0
+    case "$INSTALL_DIR" in
+        "$HOME"/*)
+            rest=${INSTALL_DIR#"$HOME"/}
+            grep -qF -e "\$HOME/$rest" -e "\${HOME}/$rest" -e "~/$rest" "$1" && return 0 ;;
+    esac
+    return 1
+}
 shell_name=$(basename "${SHELL:-sh}")
 case "$shell_name" in
     zsh)  profile="${ZDOTDIR:-$HOME}/.zshrc" ;;
@@ -324,7 +337,7 @@ step "Shell profile"
 if [ "$MODIFY_PATH" != "1" ]; then
     say "  skipped (--no-modify-path); to use quirk, add to your profile:"
     profile_lines "$shell_name" | sed 's/^/      /'
-elif [ -f "$profile" ] && grep -qF "$INSTALL_DIR" "$profile"; then
+elif [ -f "$profile" ] && profile_has_quirk "$profile"; then
     say "  $profile already sets it up"
 else
     mkdir -p "$(dirname "$profile")"

@@ -9,7 +9,8 @@
 #   - a fresh clone (quirk.toml + quirk.lock only) installs the same set;
 #   - a dependency's relative path ("../x") is read from its own folder;
 #   - without QUIRK_HOME (as on Windows) stdlib modules keep their names
-#     (`pty.spawn` after `use process` was process's `spawn`).
+#     (`pty.spawn` after `use process` was process's `spawn`);
+#   - `quirk run` with no file runs the project's entry point.
 #
 # Usage (from quirk-compiler/, after `make`):  tools/check_install.sh
 # Runs in a temp dir with its own HOME; ~/.quirk is never touched.
@@ -76,5 +77,16 @@ out=$(q install)
 echo "── stdlib module names without QUIRK_HOME"
 printf 'use pty\nuse process\nx: pty.Pty = pty.spawn(["sh"])\n' > order.qk
 out=$(env -u QUIRK_HOME "$quirk" check order.qk </dev/null 2>&1) || { echo "$out"; fail "pty.spawn resolved to another module's spawn without QUIRK_HOME"; }
+
+echo "── quirk run with no file: the project's entry point"
+mkdir "$work/runproj" && cd "$work/runproj"
+q init >/dev/null
+[ "$(q run)" = "Hello, world!" ] || fail "quirk run in a new project: $(q run)"
+printf 'name = "r"\nversion = "0.1.0"\nentry = "app.qk"\n' > quirk.toml
+echo 'define main() -> void { print("from entry") }' > app.qk
+[ "$(q run)" = "from entry" ] || fail "quirk run didn't run quirk.toml's entry"
+cd "$work"
+out=$(q run || true)
+grep -q "need a filename" <<<"$out" || fail "quirk run outside a project should ask for a file: $out"
 
 echo "install check: ok"

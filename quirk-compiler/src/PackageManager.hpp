@@ -70,7 +70,7 @@ static std::string self_binary();
 
 namespace qpm {
 
-constexpr const char* QUIRK_VERSION = "7.100.0";
+constexpr const char* QUIRK_VERSION = "7.101.0";
 
 namespace fs = std::filesystem;
 
@@ -6675,7 +6675,7 @@ struct CliCommand {
 };
 static const std::vector<CliCommand>& cli_commands() {
     static const std::vector<CliCommand> t = {
-        {"run",        "run [--watch] <file.qk> [args...]", "Compile + run a script (--watch: again on every change)",          "RUN CODE", "r",  "", "", false},
+        {"run",        "run [--watch] [<file.qk>] [args...]", "Compile + run a script (--watch: again on every change)",          "RUN CODE", "r",  "", "", false},
         {"",           "",                            "Also: `quirk <file.qk>`",      "RUN CODE", "",   "", "", false},
         {"eval",       "eval \"<code>\"",             "Run a one-liner",                 "RUN CODE", "-c", "", "", false},
         {"module",     "module <name>",               "Invoke a module's main()",        "RUN CODE", "-m", "", "", false},
@@ -8559,8 +8559,9 @@ static std::string help_for(const std::string& cmdIn) {
     // to the canonical verb name.
     const std::string cmd = canonicalize_verb(cmdIn);
     if (cmd == "run")
-        return "quirk run [--watch] <file.qk> [args...]\n"
-               "    Run a Quirk script. Equivalent to `quirk <file.qk>`.\n"
+        return "quirk run [--watch] [<file.qk>] [args...]\n"
+               "    Run a Quirk script. Equivalent to `quirk <file.qk>`. With no file, in a\n"
+               "    project: its entry point (`entry` in quirk.toml, else src/index.qk).\n"
                "    --watch   run it again each time a project file changes (.qk .html .css\n"
                "              .js .toml): checked first — if it doesn't compile, the running\n"
                "              version keeps running. A live app's open tabs reload.\n";
@@ -9005,6 +9006,30 @@ static bool is_subcommand(const std::string& argIn) {
 // Drop argv[1] (a verb) and shift everything left. argc decreases by 1.
 // Used by `run` and the `-m`/`-c` aliases: after the shift, main() sees a
 // plain `quirk <something>` invocation and runs its normal compile path.
+// The program `quirk run` runs with no file named: the project's entry
+// point — `entry` in ./quirk.toml, else src/index.qk (or .quirk), what
+// `quirk init` makes and `quirk check` checks — or "" outside a project.
+static std::string project_run_entry() {
+    if (!fs::exists("quirk.toml")) return "";
+    Manifest m;
+    if (read_manifest("quirk.toml", m) && !m.entry.empty()) return m.entry;
+    for (const auto& v : quirk_src::variants("src/index"))
+        if (fs::exists(v)) return v;
+    return "";
+}
+
+// `quirk run [flags]` with no file: the verb's slot becomes the project's
+// entry, put after the flags (`quirk --watch src/index.qk`). False outside
+// a project.
+static bool run_project_entry(int argc, char** argv) {
+    static std::string entry;
+    entry = project_run_entry();
+    if (entry.empty()) return false;
+    for (int i = 1; i < argc - 1; i++) argv[i] = argv[i + 1];
+    argv[argc - 1] = const_cast<char*>(entry.c_str());
+    return true;
+}
+
 static void shift_argv(int& argc, char** argv) {
     for (int i = 1; i < argc - 1; i++) argv[i] = argv[i + 1];
     argv[argc - 1] = nullptr;
@@ -9086,6 +9111,7 @@ inline bool dispatch(int& argc, char** argv, int& outRc) {
             outRc = 0; return true;
         }
         if (argc < 3) {
+            if (run_project_entry(argc, argv)) return false;
             std::cerr << "run: need a filename or script name\n";
             outRc = 1; return true;
         }
@@ -9104,6 +9130,7 @@ inline bool dispatch(int& argc, char** argv, int& outRc) {
                 outRc = cmd_script({});
                 return true;
             }
+            if (run_project_entry(argc, argv)) return false;
             std::cerr << "run: no script or filename given\n";
             outRc = 1; return true;
         }

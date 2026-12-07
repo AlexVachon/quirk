@@ -5,6 +5,14 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.101.0] — 2026-12-07 — `quirk run` runs the project
+
+- **`quirk run` with no file** (and `quirk run --watch` etc.) runs the
+  project's entry point: `entry` in ./quirk.toml, else `src/index.qk` —
+  what `quirk init` makes, and its "run with `quirk run`" says. It was
+  "run: need a filename or script name". Outside a project, that error
+  as before; `quirk run <file>`, `<script>` and `--list` unchanged.
+
 ## [7.100.0] — 2026-12-06 — a .deb for Debian / Ubuntu
 
 - **`quirk_X.Y.Z_amd64.deb` with every release.** `sudo apt install

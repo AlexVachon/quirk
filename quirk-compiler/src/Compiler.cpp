@@ -2343,7 +2343,10 @@ static void emitStmtVariables(Node* n, const std::string& scope) {
         } else if (auto f = dynamic_cast<ForNode*>(n)) {
             auto shown = [](const std::string& t) { return t == "Any" ? std::string() : t; };
             if (f->destructureVars.empty()) {
-                emitSymbol("variable", f->varName, scope, f->filePath, f->line, f->col, shown(f->itemType));
+                // (`for i in a..b`: an Int — Sema leaves a range's item Any, codegen knows better)
+                bool range = dynamic_cast<RangeLiteralNode*>(f->iterable.get()) != nullptr;
+                std::string item = range && f->varName2.empty() && (f->itemType.empty() || f->itemType == "Any") ? "Int" : f->itemType;
+                emitSymbol("variable", f->varName, scope, f->filePath, f->line, f->col, shown(item));
                 if (!f->varName2.empty())
                     emitSymbol("variable", f->varName2, scope, f->filePath, f->line, f->col, shown(f->itemType2));
             }

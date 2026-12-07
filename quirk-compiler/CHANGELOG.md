@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.103.0] — 2026-12-07 — inlay hints in `quirk lsp`
+
+- **`quirk lsp` shows inferred types in the text** (quirk-ls 0.15.0,
+  `textDocument/inlayHint`): `total: Int := n * 2`, `for i: Int in 0..n`
+  — a `:=` variable's or a `for` variable's type when the compiler knows
+  it, not one written out, not `Any`, not a constructor's own
+  (`b := Button(...)` shows nothing). Editors that do inlay hints (VS Code,
+  the Quirk IDE) show them.
+- **`--symbols-json`: a `for` variable over a range is an `Int`** (`for i
+  in 0..n` gave it no type).
+
 ## [7.102.1] — 2026-12-07 — `String.replace` in linear time
 
 - **`String.replace` / `String.remove` were quadratic**: for each character

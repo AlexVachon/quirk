@@ -291,12 +291,23 @@ jobs:
           quirk --no-aot $w
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      - name: Build QuirkSetup.exe
+        id: setup
+        # The Windows installer (tools/windows_setup.iss, Inno Setup): the
+        # same package, PATH, Start menu, an uninstaller, the C++ Build Tools
+        # as an option. The Test workflow installs and uninstalls it.
+        run: |
+          SETUP=$(quirk-compiler/tools/package_windows_setup.sh "${{ steps.pkg.outputs.pkg }}.tar.gz" "$PWD")
+          echo "setup=${SETUP}" >> "$GITHUB_OUTPUT"
+
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             ${{ steps.pkg.outputs.pkg }}.tar.gz
             ${{ steps.pkg.outputs.pkg }}.tar.gz.sha256
+            ${{ steps.setup.outputs.setup }}
+            ${{ steps.setup.outputs.setup }}.sha256
           generate_release_notes: false   # the linux job already wrote them
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}

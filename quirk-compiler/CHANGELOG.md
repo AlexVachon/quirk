@@ -5,6 +5,24 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.102.0] — 2026-12-07 — a Windows installer
+
+- **`QuirkSetup-X.Y.Z.exe` with every release** (Inno Setup,
+  `tools/windows_setup.iss`). Per user, no admin: Quirk in
+  `%USERPROFILE%\.quirk` (where `install.ps1` puts it and `quirk compiler
+  update` updates it), on the user PATH, in the Start menu (the REPL, the
+  docs), with an uninstaller that removes `bin\`, `packages\` and the PATH
+  entry and keeps your own files (`auth.json`, the cache). Option: the
+  Microsoft C++ Build Tools with winget, for `quirk -o`.
+- **`quirk -o` / `quirk bundle --icon` outside a developer prompt.** With
+  no MSVC environment in the terminal (no `LIB`), quirk finds the installed
+  Visual Studio or Build Tools with `vswhere` and runs `link.exe` / `rc.exe`
+  in its `vcvars64.bat` environment. Before, `-o` only worked from a
+  Developer PowerShell. With no Build Tools, the error says how to get them.
+- **CI:** the Windows job builds QuirkSetup.exe, installs it silently, runs
+  quirk from the user PATH it set with the MSVC environment removed (`-o`
+  included), and uninstalls it.
+
 ## [7.101.0] — 2026-12-07 — `quirk run` runs the project
 
 - **`quirk run` with no file** (and `quirk run --watch` etc.) runs the

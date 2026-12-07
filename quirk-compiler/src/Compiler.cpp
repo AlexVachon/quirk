@@ -88,19 +88,76 @@ static bool windowsEmitObject(const std::string& irPath, const std::string& objP
     return true;
 }
 
+// Visual Studio's (or the Build Tools') environment script, vcvars64.bat,
+// for when its tools aren't set up in this terminal: link.exe, rc.exe and
+// the Windows SDK's libraries (LIB) are only there in a developer prompt.
+// Found with vswhere, which every Visual Studio 2017+ install has; "" when
+// there's none with the C++ tools. Looked up once.
+static std::string windowsVcvars() {
+    static bool looked = false;
+    static std::string found;
+    if (looked) return found;
+    looked = true;
+    const char* pf = std::getenv("ProgramFiles(x86)");
+    std::filesystem::path vswhere = std::filesystem::path(pf && *pf ? pf : "C:\\Program Files (x86)")
+                                  / "Microsoft Visual Studio" / "Installer" / "vswhere.exe";
+    std::error_code ec;
+    if (!std::filesystem::exists(vswhere, ec)) return found;
+    FILE* p = qplat::popen_cmd("\"" + vswhere.string() + "\" -latest -products * -requires "
+                               "Microsoft.VisualStudio.Component.VC.Tools.x86.x64 "
+                               "-find VC\\Auxiliary\\Build\\vcvars64.bat", "r");
+    if (!p) return found;
+    char buf[1024];
+    std::string line;
+    if (fgets(buf, sizeof buf, p)) line = buf;
+    _pclose(p);
+    while (!line.empty() && (line.back() == '\n' || line.back() == '\r' || line.back() == ' ')) line.pop_back();
+    if (!line.empty() && std::filesystem::exists(line, ec)) found = line;
+    return found;
+}
+
+// Whether this terminal lacks the MSVC environment (no LIB: not a developer
+// prompt) and vcvars64.bat can set it up.
+static bool windowsNeedsVcvars() {
+    const char* lib = std::getenv("LIB");
+    return (!lib || !*lib) && !windowsVcvars().empty();
+}
+
+// Runs an MSVC tool's command line in vcvars64.bat's environment, through a
+// .bat (cmd.exe's quoting of `call "…" && …` on one line is fragile).
+static int windowsRunMsvc(const std::string& cmd) {
+    static int n = 0;
+    std::filesystem::path bat = std::filesystem::temp_directory_path()
+        / ("quirk_msvc_" + std::to_string((long long)std::time(nullptr)) + "_" + std::to_string(n++) + ".bat");
+    {
+        std::ofstream f(bat, std::ios::binary);
+        f << "@echo off\r\ncall \"" << windowsVcvars() << "\" >NUL\r\n" << cmd << "\r\nexit /b %ERRORLEVEL%\r\n";
+    }
+    int r = qplat::run_shell("\"" + bat.string() + "\"");
+    std::error_code ec;
+    std::filesystem::remove(bat, ec);
+    return r;
+}
+
 // Links against runtime.lib (the import library next to runtime.dll) and
 // the shared CRT. Needs a linker plus the Windows SDK / MSVC libraries —
-// a Visual Studio (Build Tools) developer prompt has both.
+// a Visual Studio (Build Tools) developer prompt has both, and outside one
+// they're set up from the installed Visual Studio / Build Tools
+// (windowsVcvars): `quirk -o` works from any terminal once they're there.
 static bool windowsLinkExe(const std::string& objPath, const std::string& outPath,
                            const std::string& runtimePath, std::string& err,
                            bool windowed = false, const std::string& extraInputs = "") {
     std::filesystem::path rtLib = std::filesystem::path(runtimePath).replace_extension(".lib");
     if (!std::filesystem::exists(rtLib)) { err = "missing " + rtLib.string() + " (the runtime's import library)"; return false; }
-    std::string linker = qplat::have_command("lld-link") ? "lld-link"
+    const bool viaVcvars = windowsNeedsVcvars();
+    std::string linker = viaVcvars ? "link.exe"
+                       : qplat::have_command("lld-link") ? "lld-link"
                        : qplat::have_command("link.exe") ? "link.exe" : "";
     if (linker.empty()) {
-        err = "-o needs a linker: run from a Visual Studio developer prompt (link.exe) "
-              "or put LLVM's lld-link on PATH";
+        err = "-o needs Microsoft's C++ Build Tools (the linker and the Windows SDK): "
+              "winget install Microsoft.VisualStudio.2022.BuildTools --override \"--quiet --wait "
+              "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\" "
+              "(or the installer's \"C++ Build Tools\" option); or put LLVM's lld-link on PATH";
         return false;
     }
     std::string out = outPath;
@@ -112,7 +169,10 @@ static bool windowsLinkExe(const std::string& objPath, const std::string& outPat
                     + "\" \"" + rtLib.string() + "\" msvcrt.lib ucrt.lib vcruntime.lib kernel32.lib"
                       " /nodefaultlib:libcmt.lib";
     if (!extraInputs.empty()) cmd += " " + extraInputs;
-    if (int r = qplat::run_shell(cmd)) { err = "linker failed (exit " + std::to_string(r) + "): " + cmd; return false; }
+    if (int r = viaVcvars ? windowsRunMsvc(cmd) : qplat::run_shell(cmd)) {
+        err = "linker failed (exit " + std::to_string(r) + "): " + cmd;
+        return false;
+    }
     return true;
 }
 #endif
@@ -2940,10 +3000,13 @@ int main(int argc, char* argv[]) {
                 std::error_code iec;
                 fs::create_directories(tmp, iec);
                 std::string ico = (tmp / "app.ico").string(), rc = (tmp / "app.rc").string(), res = (tmp / "app.res").string();
-                std::string rcTool = qplat::have_command("rc.exe") ? "rc.exe" : qplat::have_command("llvm-rc") ? "llvm-rc" : "";
+                const bool rcVia = windowsNeedsVcvars();
+                std::string rcTool = rcVia ? "rc.exe"
+                                   : qplat::have_command("rc.exe") ? "rc.exe" : qplat::have_command("llvm-rc") ? "llvm-rc" : "";
                 if (bundleWriteIco(opts.bundleIcon, ico) && !rcTool.empty()) {
                     std::ofstream(rc) << "1 ICON \"" << fs::path(ico).generic_string() << "\"\n";
-                    if (qplat::run_shell(rcTool + " /nologo /fo \"" + res + "\" \"" + rc + "\"") == 0) resPath = res;
+                    std::string rcCmd = rcTool + " /nologo /fo \"" + res + "\" \"" + rc + "\"";
+                    if ((rcVia ? windowsRunMsvc(rcCmd) : qplat::run_shell(rcCmd)) == 0) resPath = res;
                 }
                 if (resPath.empty())
                     std::cerr << "bundle: the .exe keeps the default icon (no rc.exe / llvm-rc: run from a Visual Studio"

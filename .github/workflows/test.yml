@@ -665,6 +665,58 @@ jobs:
           quirk --no-aot $w
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
+      # QuirkSetup.exe (tools/windows_setup.iss): installed silently for this
+      # user, quirk from a new terminal's PATH (the user PATH it set), with no
+      # Visual Studio environment — `quirk -o` finds the installed Build Tools
+      # by itself (vswhere + vcvars64.bat) — then uninstalled: bin\, packages\
+      # and the PATH entry gone, the user's own files (auth.json) kept.
+      - name: Build QuirkSetup.exe
+        if: success()
+        run: |
+          SETUP=$(quirk-compiler/tools/package_windows_setup.sh "$QUIRK_PKG" "$(cygpath -u "$RUNNER_TEMP")/setup")
+          echo "QUIRK_SETUP=$(cygpath -w "$SETUP")" >> "$GITHUB_ENV"
+
+      - name: QuirkSetup.exe — install, run, -o outside a developer prompt, uninstall
+        if: success()
+        shell: pwsh
+        run: |
+          $exe = $env:QUIRK_SETUP
+          Write-Host "setup: $exe ($([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB)"
+          $dir = Join-Path $env:RUNNER_TEMP 'quirk-setup'
+          $log = Join-Path $env:RUNNER_TEMP 'setup.log'
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=$dir",'/TASKS=addtopath',"/LOG=$log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content $log -Tail 30; exit 1 }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (-not (($userPath -split ';') -contains "$dir\bin")) { Write-Host "user PATH: $userPath"; exit 1 }
+          # A new terminal: the user PATH + Windows; no MSVC / conda / QUIRK_HOME.
+          $env:Path = "$userPath;$env:SystemRoot\System32;$env:SystemRoot"
+          foreach ($v in 'LIB','LIBPATH','INCLUDE','VCINSTALLDIR','QUIRK_HOME','CONDA_PREFIX') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
+          if ((Get-Command quirk).Source -ne "$dir\bin\quirk.exe") { Write-Host "quirk is $((Get-Command quirk).Source)"; exit 1 }
+          quirk --version
+          $work = Join-Path $env:RUNNER_TEMP 'setup-work'
+          New-Item -ItemType Directory -Force $work | Out-Null
+          Push-Location $work
+          Set-Content hello.qk "define main() -> void {`n    print(`"hello from QuirkSetup`")`n}`n"
+          $got = quirk --no-aot hello.qk
+          if ($got -ne 'hello from QuirkSetup') { Write-Host "run: '$got'"; exit 1 }
+          quirk -o hello.exe hello.qk
+          if ($LASTEXITCODE -ne 0) { Write-Host "quirk -o failed outside a developer prompt"; exit 1 }
+          $got = & .\hello.exe
+          if ($got -ne 'hello from QuirkSetup') { Write-Host "hello.exe: '$got'"; exit 1 }
+          Pop-Location
+          Write-Host "installed: runs, and -o links with the Build Tools found by itself"
+          # Uninstall. The uninstaller relaunches itself from %TEMP%: wait for bin\ to go.
+          Set-Content (Join-Path $dir 'auth.json') '{}'
+          & (Join-Path $dir 'unins000.exe') /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          for ($i = 0; $i -lt 120 -and (Test-Path "$dir\bin"); $i++) { Start-Sleep -Milliseconds 500 }
+          Start-Sleep -Seconds 2
+          if (Test-Path "$dir\bin") { Write-Host "uninstall left bin\"; exit 1 }
+          if (Test-Path "$dir\packages") { Write-Host "uninstall left packages\"; exit 1 }
+          if (-not (Test-Path (Join-Path $dir 'auth.json'))) { Write-Host "uninstall removed the user's auth.json"; exit 1 }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (($userPath -split ';') -contains "$dir\bin") { Write-Host "uninstall left the PATH entry: $userPath"; exit 1 }
+          Write-Host "uninstalled: bin, packages and the PATH entry gone, auth.json kept"
+
       # `quirk bundle --name --icon --windowed`: a GUI .exe (no console) named
       # after the app, its icon in it (rc.exe from the MSVC environment).
       - name: Bundle a windowed app with an icon

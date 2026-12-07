@@ -172,7 +172,21 @@ export PATH="$QUIRK_HOME/bin:$PATH"
 ## Windows (native)
 
 **Experimental**, from 7.25.0 (Windows 10 1803+ / Windows 11, x86_64).
-In PowerShell:
+
+**The installer** (from 7.102.0): download `QuirkSetup-<version>.exe` from
+the latest [release](https://github.com/AlexVachon/quirk/releases) and run
+it. No admin rights needed: it installs Quirk for you in
+`%USERPROFILE%\.quirk`, adds it to your PATH, and puts Quirk in the Start
+menu, with an uninstaller (Settings → Apps). Tick **"Also install Microsoft
+C++ Build Tools"** to build executables with `quirk -o` (about 6 GB from
+Microsoft, with winget; it asks for admin). Then open a new terminal and
+run `quirk --version`. Uninstalling keeps your own files in that folder
+(the GitHub login, the cache).
+
+The installer isn't code-signed, so SmartScreen may say "Windows protected
+your PC": choose **More info → Run anyway**.
+
+**Or in PowerShell**, the script:
 
 ```powershell
 irm https://raw.githubusercontent.com/AlexVachon/quirk/main/install.ps1 | iex
@@ -194,9 +208,12 @@ manager, `quirk test`, venvs (`.venv\bin\activate.bat` in cmd,
 
 Building executables (`quirk -o app.exe`, and the background build cache
 that makes repeated runs start faster) needs a linker plus the Windows SDK
-libraries: install **Visual Studio Build Tools** ("Desktop development
-with C++") and run quirk from a *Developer PowerShell*, or put LLVM's
-`lld-link` on PATH. Without one, programs still run, through the JIT. An
+libraries: **Visual Studio Build Tools** ("Desktop development with C++":
+the installer's option, or
+`winget install Microsoft.VisualStudio.2022.BuildTools --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`).
+From 7.102.0 quirk finds them by itself in any terminal; before, it had to
+run from a *Developer PowerShell*. Or put LLVM's `lld-link` on PATH.
+Without one, programs still run, through the JIT. An
 `.exe` built with `-o` finds `runtime.dll` through PATH, so keep quirk's
 `bin` on PATH (or copy the DLLs from it next to the `.exe`).
 

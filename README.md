@@ -34,7 +34,7 @@ quirk --version
 Debian / Ubuntu also have a `.deb` with each release, other platforms and
 source builds: see [INSTALL.md](INSTALL.md).
 
-**On Windows**, use WSL: `wsl --install -d Ubuntu`, then run the same command inside Ubuntu — see [INSTALL.md → Windows (WSL)](INSTALL.md#windows-wsl). VS Code's WSL mode and `window` / `ui` windows work there.
+**On Windows**: run `QuirkSetup-<version>.exe` from the latest [release](https://github.com/AlexVachon/quirk/releases) (no admin needed; native Windows support is experimental) — see [INSTALL.md → Windows (native)](INSTALL.md#windows-native). Or use WSL: `wsl --install -d Ubuntu`, then the command above inside Ubuntu — see [INSTALL.md → Windows (WSL)](INSTALL.md#windows-wsl).
 
 ---
 

@@ -116,6 +116,20 @@ inline Value* coerceToType(Value* val, Type* expected,
                 }
             }
         }
+        // i8* or Any* → Callable*: an Any boxing a function gives the
+        // function (`g: Callable = f` with `f: Any`); a raw one passes
+        // through. A bitcast called the box: SIGSEGV.
+        if (auto* est = dyn_cast<StructType>(expected->getPointerElementType())) {
+            StringRef enm = est->getName();
+            bool gotAny = false;
+            if (auto* gst = dyn_cast<StructType>(got->getPointerElementType()))
+                gotAny = gst->getName() == "Any" || gst->getName() == "struct.Any";
+            if ((gotIsI8p || gotAny) && (enm == "Callable" || enm == "struct.Callable")) {
+                FunctionCallee unwrap = mod->getOrInsertFunction("quirk_unwrap_callable", i8p, i8p);
+                Value* raw = b.CreateCall(unwrap, {b.CreateBitCast(val, i8p)}, "coerce_any2fn");
+                return b.CreateBitCast(raw, expected, "coerce_fn");
+            }
+        }
         // Otherwise a plain bitcast covers the remaining pointer-
         // shape mismatches — same-struct-different-name, opaque
         // Any↔specific-struct, etc.

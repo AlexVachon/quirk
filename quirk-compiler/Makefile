@@ -175,7 +175,7 @@ STDLIB_TAG_net ?= v1.3.1
 STDLIB_TAG_test ?= v1.1.0
 # fs v1.1.0 adds remove_tree (runtime Fs_remove_tree_raw, v7.11.1).
 # fs v1.2.0: walk, glob, temp files, copy, read/write_text (runtime v7.19.0).
-STDLIB_TAG_fs ?= v1.2.0
+STDLIB_TAG_fs ?= v1.3.0
 # process v1.0.0 is the initial release; v1.0.1 requires compiler 7.18.0 (runtime Process_*).
 # process v1.1.0: Process.read_now / read_err_now, output_ended, close (runtime Process_read_now_raw, v7.64.0).
 STDLIB_TAG_process ?= v1.1.0
@@ -214,7 +214,7 @@ STDLIB_TAG_sqlite ?= v1.1.0
 # ui v1.18.1: font weights, Button colours, previewed apps (QUIRK_UI_PREVIEW) (v7.72.0).
 # ui v1.19.0: split into one file per widget family; needs relative from-imports fixed (v7.74.0).
 # ui v1.26.0: drawn icons (draw_icon), TreeView detail / decoration / actions, Button(icon=) (v7.105.0).
-STDLIB_TAG_ui ?= v1.27.0
+STDLIB_TAG_ui ?= v1.28.0
 # io v1.1.0: File.read_some / set_binary (a program talking over stdin: a language server), v7.80.0.
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls

@@ -885,6 +885,11 @@ class LLVMCodegen {
             {
                 FunctionCallee ancFn = TheModule->getOrInsertFunction("quirk_register_ancestors",
                     FunctionType::get(Type::getVoidTy(Context), {Type::getInt32Ty(Context), i8p, i8p}, false));
+                // A generic's specialization (Box__Int) is its plain name too:
+                // `Box(3) is Box`.
+                std::map<std::string, std::string> specOrigin;
+                for (const auto& [base, specs] : genericSpecs)
+                    for (const auto& sp : specs) specOrigin[sp] = base;
                 for (const auto& [sname, sid] : structGen->typeIds()) {
                     if (!StructTypes.count(sname) || StructTypes[sname]->isOpaque()) continue;
                     // (declaredParents: the struct parents and the interfaces;
@@ -895,6 +900,7 @@ class LLVMCodegen {
                             auto f = m->find(n);
                             if (f != m->end()) out.insert(out.end(), f->second.begin(), f->second.end());
                         }
+                        if (auto o = specOrigin.find(n); o != specOrigin.end()) out.push_back(o->second);
                         return out;
                     };
                     std::vector<std::string> todo = parentsOf(sname);
@@ -2533,6 +2539,7 @@ class LLVMCodegen {
         std::vector<Value*> rawArgs;
         for (const auto& a : call->args) rawArgs.push_back(handleExpression(a.value.get()));
         obj = Builder.CreateBitCast(obj, i8p);
+        obj = Builder.CreateCall(TheModule->getOrInsertFunction("quirk_unwrap_any_obj", i8p, i8p), {obj}, "dyn_obj");
         FunctionCallee typeOf = TheModule->getOrInsertFunction("quirk_type_id_of", i32, i8p);
         Value* tid = Builder.CreateCall(typeOf, {obj}, "dyn_tid");
 
@@ -2610,6 +2617,8 @@ class LLVMCodegen {
         Type* i8p = Type::getInt8PtrTy(Context);
         Type* i32 = Type::getInt32Ty(Context);
         obj = Builder.CreateBitCast(obj, i8p);
+        // (`x: Any = Holder()` keeps the struct in an Any box: its fields are the struct's.)
+        obj = Builder.CreateCall(TheModule->getOrInsertFunction("quirk_unwrap_any_obj", i8p, i8p), {obj}, "dynf_obj");
         FunctionCallee typeOf = TheModule->getOrInsertFunction("quirk_type_id_of", i32, i8p);
         Value* tid = Builder.CreateCall(typeOf, {obj}, "dynf_tid");
 
@@ -2906,6 +2915,23 @@ class LLVMCodegen {
                 call->args[0].name.empty() && !call->args[0].isSpread) {
                 Value* v = handleExpression(call->args[0].value.get());
                 if (v) return flowGen->toBool(v);
+            }
+            // `Callable(x)`: x itself as a Callable — one already passes
+            // through, an untyped one (an Any boxing a Callable, a struct's
+            // callable field read dynamically) is unwrapped, null stays
+            // null, anything else raises TypeError. It used to build a new
+            // Callable with x's pointer in its fn slot: calling it crashed.
+            if (lit->value == "Callable" && call->args.size() == 1 &&
+                call->args[0].name.empty() && !call->args[0].isSpread && StructTypes.count("Callable")) {
+                Value* v = handleExpression(call->args[0].value.get());
+                if (v && v->getType()->isPointerTy()) {
+                    Type* callablePtrTy = PointerType::getUnqual(StructTypes["Callable"]);
+                    if (v->getType() == callablePtrTy) return v;
+                    Type* i8p = Type::getInt8PtrTy(Context);
+                    FunctionCallee to = TheModule->getOrInsertFunction("quirk_to_callable", i8p, i8p);
+                    Value* raw = Builder.CreateCall(to, {Builder.CreateBitCast(v, i8p)}, "as_callable");
+                    return Builder.CreateBitCast(raw, callablePtrTy);
+                }
             }
 
             if (StructTypes.count(lit->value)) {
@@ -3301,6 +3327,18 @@ class LLVMCodegen {
                     BasicBlock* startBB = Builder.GetInsertBlock();
                     Value* r = emitDynamicDispatch(member->memberName, objPtr, call);
                     if (r || Builder.GetInsertBlock() != startBB) return r;
+                    // No method, but a field by that name (`tree.can_drop(d, n)`
+                    // with `tree: Any`, can_drop a Callable field): call what
+                    // the field holds — a TypeError if it isn't a function.
+                    if (Value* held = emitDynamicField(member->memberName, objPtr, "Any")) {
+                        Type* i8p = Type::getInt8PtrTy(Context);
+                        FunctionCallee expect = TheModule->getOrInsertFunction("quirk_expect_callable", i8p, i8p);
+                        Value* fnPtr = Builder.CreateCall(expect, {Builder.CreateBitCast(held, i8p)});
+                        fnPtr = Builder.CreateBitCast(fnPtr, PointerType::getUnqual(StructTypes["Callable"]));
+                        std::vector<Value*> argVals;
+                        for (auto& a : call->args) argVals.push_back(handleExpression(a.value.get()));
+                        return emitCallableCall(fnPtr, argVals);
+                    }
                     // Neither String nor any struct has it: no value could.
                     fatalError("no type has a method '" + member->memberName + "' with " +
                                std::to_string(call->args.size()) + " argument" + (call->args.size() == 1 ? "" : "s") +
@@ -3963,7 +4001,8 @@ class LLVMCodegen {
                 Type* ty = vArg->getType();
                 if (ty->isPointerTy() && ty->getPointerElementType()->isStructTy()) {
                     StructType* st = cast<StructType>(ty->getPointerElementType());
-                    if (st->getName().str().find("String") == std::string::npos) {
+                    if (st->getName().str().find("String") == std::string::npos &&
+                        st != StructTypes["Callable"]) {          // (a function passed to *args stays one)
                         std::string sName = st->getName().str();
                         if (sName.find("struct.") == 0) sName = sName.substr(7);
                         Function* strFunc = structGen->virtualStr(sName, TheModule->getFunction(sName + "___str"));
@@ -4954,6 +4993,7 @@ class LLVMCodegen {
                     std::sort(owners.begin(), owners.end());
                     Type* i8p = Type::getInt8PtrTy(Context);
                     Type* i32 = Type::getInt32Ty(Context);
+                    objPtr = Builder.CreateCall(TheModule->getOrInsertFunction("quirk_unwrap_any_obj", i8p, i8p), {objPtr}, "dynset_obj");
                     FunctionCallee typeOf = TheModule->getOrInsertFunction("quirk_type_id_of", i32, i8p);
                     Value* tid = Builder.CreateCall(typeOf, {objPtr}, "dynset_tid");
                     Function* fn = Builder.GetInsertBlock()->getParent();
@@ -5231,6 +5271,8 @@ class LLVMCodegen {
                 if (name.find("List")   != std::string::npos) return callBox("Core_Primitives_Any_box_list",   {asPtr});
                 if (name.find("Map")    != std::string::npos) return callBox("Core_Primitives_Any_box_map",    {asPtr});
                 if (name.find("Tuple")  != std::string::npos) return callBox("Core_Primitives_Any_box_tuple",  {asPtr});
+                // A function stays a function (`h: Any = f`; it used to become f's text).
+                if (name == "Callable") return callBox("Core_Primitives_Any_box_callable", {asPtr});
                 // Other struct — call __str, walking up the inheritance hierarchy
                 auto findStrFunc = [&](const std::string& typeName) -> Function* {
                     Function* f = TheModule->getFunction(typeName + "___str");
@@ -5466,6 +5508,17 @@ class LLVMCodegen {
                     asI8 = Builder.CreateBitCast(anyPtr, Type::getInt8PtrTy(Context));
                 Value* raw = Builder.CreateCall(f, {asI8});
                 return Builder.CreateBitCast(raw, targetType);
+            }
+            // Any other struct (a Callable too): an Any box — by its header,
+            // no guessing from the first bytes — gives what it holds
+            // (`h: Holder = x` with `x: Any = Holder()`); a raw pointer
+            // passes through. The bitcast alone read the box as the struct.
+            {
+                Type* i8p = Type::getInt8PtrTy(Context);
+                Value* asI8 = anyPtr->getType() == i8p ? anyPtr : Builder.CreateBitCast(anyPtr, i8p);
+                const char* helper = name == "Callable" ? "quirk_unwrap_callable" : "quirk_unwrap_any_obj";
+                Value* raw = Builder.CreateCall(TheModule->getOrInsertFunction(helper, i8p, i8p), {asI8}, "unboxed");
+                anyPtr = raw;
             }
             return emitGenericGuard(Builder.CreateBitCast(anyPtr, targetType), name);
         }

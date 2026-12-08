@@ -1,0 +1,60 @@
+// `Callable(x)` built a new Callable holding x's pointer as its function:
+// calling it jumped to data (SIGSEGV). It's now x itself: a Callable passes
+// through, an Any boxing one or a struct's callable field read through an
+// untyped receiver is unwrapped, null stays null, anything else is a TypeError.
+// Also: `h: Any = f` stored f's text ("<Callable>"), or null (box_callable
+// wasn't declared); a lambda passed to `...args` became its text; a struct
+// held in an Any (`x: Any = Holder()`) had "no field" when read untyped.
+struct Holder {
+    f: Callable
+    n: Int
+
+    define __init(self, f: Callable) -> void {
+        self.f = f
+        self.n = 7
+    }
+
+    define twice(self) -> Int {
+        return self.n * 2
+    }
+}
+
+define call_all(...fs: List) -> Int {
+    total := 0
+    for x in fs {
+        g: Callable = x
+        total = total + Int(g(1))
+    }
+    return total
+}
+
+define fail(msg: String) -> void { print("FAIL: " + msg) }
+
+define main() -> void {
+    f := fn(a, b) { return a == 42 }
+    if not Bool(Callable(f)(42, null)) { fail("direct") }
+    g := Callable(f)
+    if Bool(g(1, null)) { fail("stored") }
+    h: Any = f
+    if not Bool(Callable(h)(42, null)) { fail("from Any") }
+    holder: Any = Holder(fn(x) { return x + 1 })
+    if Int(Callable(holder.f)(2)) != 3 { fail("untyped field") }
+    if Int(holder.n) != 7 or Int(holder.twice()) != 14 { fail("Any-held struct") }
+    holder.n = 8
+    if Int(holder.n) != 8 { fail("Any-held struct set") }
+    back: Holder = holder
+    if back.n != 8 or Int(back.f(4)) != 5 { fail("Any back into its struct") }
+    k: Callable = h
+    if not Bool(k(42, null)) { fail("Any into a Callable") }
+    if String(h) != "<Callable>" { fail("text") }
+    if call_all(fn(x) { return x + 1 }, fn(x) { return x * 10 }) != 12 { fail("variadic") }
+    none: Any = null
+    if Callable(none) != null { fail("null") }
+    try {
+        n: Any = 5
+        Callable(n)
+        fail("an Int is no Callable")
+    } catch (e: TypeError) {
+    }
+    print("ok")
+}

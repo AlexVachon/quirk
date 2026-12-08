@@ -1077,6 +1077,32 @@ void* quirk_expect_callable(void* v) {
     return NULL;
 }
 
+// An untyped value whose fields / methods are looked up at run time: an Any
+// boxing a struct (`x: Any = Holder()`) gives the struct; else v itself.
+void* quirk_unwrap_any_obj(void* v) {
+    if (v && quirk_type_of(v) == QT_ANY) {             // (a box by its header: never a guess)
+        Any* a = (Any*)v;
+        if (a->tag == ANY_PTR && a->ptr) return a->ptr;
+    }
+    return v;
+}
+
+// An untyped value going into a Callable slot: an Any boxing a function
+// gives the function; anything else is left as it is.
+void* quirk_unwrap_callable(void* v) {
+    if (v && quirk_type_of(v) == QT_ANY) {             // (a box by its header: never a guess)
+        Any* a = (Any*)v;
+        if (a->tag == ANY_CALLABLE && a->ptr) return a->ptr;
+    }
+    return v;
+}
+
+// `Callable(x)`: x as a Callable (see quirk_expect_callable); null stays null.
+void* quirk_to_callable(void* v) {
+    if (!v) return NULL;
+    return quirk_expect_callable(v);
+}
+
 void* quirk_int_to_opaque(int64_t v) {
     if (v != 0 && v >= INT32_MIN && v <= INT32_MAX)
         return (void*)(uintptr_t)(uint32_t)(int32_t)v;

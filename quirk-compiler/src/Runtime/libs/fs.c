@@ -716,3 +716,131 @@ int64_t Fs_write_text_raw(String* path, String* data, int64_t append) {
     if (fclose(f) != 0) rc = -1;
     return rc;
 }
+
+// ===== The trash =====
+//
+// fs.trash(path): `path` moved to the system's trash (it can be put back
+// from there), "" when done, else why not. Windows: the Recycle Bin
+// (SHFileOperationW with FOF_ALLOWUNDO; shell32 loaded when first used, as
+// window_uia.c does: the runtime links no shell32). macOS: ~/.Trash. Linux:
+// the freedesktop.org trash ($XDG_DATA_HOME/Trash, else
+// ~/.local/share/Trash: the file in files/, its old place and the time in
+// info/<name>.trashinfo) — only on the home's file system (a path on
+// another one, as /mnt/c under WSL: an error, nothing moved).
+#ifdef _WIN32
+#include <shellapi.h>
+typedef int (WINAPI *fs__shfileop_fn)(LPSHFILEOPSTRUCTW);
+String* Fs_trash_raw(String* path) {
+    char* p = make_safe_cstr(path);
+    if (!p || !*p) return make_String("no path");
+    static fs__shfileop_fn op = NULL;
+    if (!op) {
+        HMODULE sh = LoadLibraryA("shell32.dll");
+        if (sh) op = (fs__shfileop_fn)GetProcAddress(sh, "SHFileOperationW");
+        if (!op) return make_String("the Recycle Bin isn't available");
+    }
+    char full[MAX_PATH * 4];
+    if (!GetFullPathNameA(p, sizeof(full), full, NULL)) return make_String("not a path");
+    int n = MultiByteToWideChar(CP_UTF8, 0, full, -1, NULL, 0);
+    if (n <= 0) return make_String("not a path");
+    wchar_t* w = (wchar_t*)GC_malloc_atomic((size_t)(n + 1) * sizeof(wchar_t));
+    MultiByteToWideChar(CP_UTF8, 0, full, -1, w, n);
+    for (int i = 0; w[i]; i++) if (w[i] == L'/') w[i] = L'\\';
+    w[n] = 0;                                   // (pFrom: a list ended by two NULs)
+    SHFILEOPSTRUCTW s;
+    memset(&s, 0, sizeof(s));
+    s.wFunc = FO_DELETE;
+    s.pFrom = w;
+    s.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
+    int rc = op(&s);
+    if (rc != 0 || s.fAnyOperationsAborted) return make_String("the Recycle Bin refused it");
+    return make_String("");
+}
+#else
+#include <errno.h>
+#include <time.h>
+static int fs__mkdirs(const char* path) {
+    char buf[4096];
+    size_t n = strlen(path);
+    if (n >= sizeof(buf)) return -1;
+    memcpy(buf, path, n + 1);
+    for (size_t i = 1; i <= n; i++) {
+        if (buf[i] == '/' || buf[i] == 0) {
+            char c = buf[i];
+            buf[i] = 0;
+            if (mkdir(buf, 0700) != 0 && errno != EEXIST) return -1;
+            buf[i] = c;
+        }
+    }
+    return 0;
+}
+// A path in a .trashinfo: percent-encoded but for unreserved characters and '/'.
+static void fs__url_path(const char* p, char* out, size_t cap) {
+    static const char* hex = "0123456789ABCDEF";
+    size_t k = 0;
+    for (const unsigned char* c = (const unsigned char*)p; *c && k + 4 < cap; c++) {
+        if ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') ||
+            *c == '/' || *c == '-' || *c == '_' || *c == '.' || *c == '~') {
+            out[k++] = (char)*c;
+        } else {
+            out[k++] = '%';
+            out[k++] = hex[*c >> 4];
+            out[k++] = hex[*c & 15];
+        }
+    }
+    out[k] = 0;
+}
+String* Fs_trash_raw(String* path) {
+    char* p = make_safe_cstr(path);
+    if (!p || !*p) return make_String("no path");
+    char full[4096];
+    if (!realpath(p, full)) return make_String("it isn't there");
+    const char* home = getenv("HOME");
+    if (!home || !*home) return make_String("no home folder for the trash");
+    char base[4096], files[4096], info[4096];
+#ifdef __APPLE__
+    snprintf(files, sizeof(files), "%s/.Trash", home);
+    info[0] = 0;
+    (void)base;
+#else
+    const char* data = getenv("XDG_DATA_HOME");
+    if (data && *data) snprintf(base, sizeof(base), "%s/Trash", data);
+    else snprintf(base, sizeof(base), "%s/.local/share/Trash", home);
+    snprintf(files, sizeof(files), "%s/files", base);
+    snprintf(info, sizeof(info), "%s/info", base);
+    if (fs__mkdirs(info) != 0) return make_String("can't make the trash folder");
+#endif
+    if (fs__mkdirs(files) != 0) return make_String("can't make the trash folder");
+    const char* name = strrchr(full, '/');
+    name = name ? name + 1 : full;
+    // A free name in the trash: "a.txt", then "a.txt.2", "a.txt.3"...
+    char dst[4096], inf[4096], nm[1024];
+    for (int k = 1; k < 10000; k++) {
+        if (k == 1) snprintf(nm, sizeof(nm), "%s", name); else snprintf(nm, sizeof(nm), "%s.%d", name, k);
+        snprintf(dst, sizeof(dst), "%s/%s", files, nm);
+        struct stat st;
+        if (lstat(dst, &st) == 0) continue;
+        if (info[0]) {
+            snprintf(inf, sizeof(inf), "%s/%s.trashinfo", info, nm);
+            int fd = open(inf, O_WRONLY | O_CREAT | O_EXCL, 0600);   // (taken by another: the next name)
+            if (fd < 0) { if (errno == EEXIST) continue; return make_String("can't write the trash's info"); }
+            char url[8192], when[64];
+            fs__url_path(full, url, sizeof(url));
+            time_t now = time(NULL);
+            struct tm tmv;
+            localtime_r(&now, &tmv);
+            strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%S", &tmv);
+            char text[8400];
+            int len = snprintf(text, sizeof(text), "[Trash Info]\nPath=%s\nDeletionDate=%s\n", url, when);
+            if (write(fd, text, (size_t)len) != len) { close(fd); unlink(inf); return make_String("can't write the trash's info"); }
+            close(fd);
+        }
+        if (rename(full, dst) == 0) return make_String("");
+        int why = errno;
+        if (info[0]) unlink(inf);
+        if (why == EXDEV) return make_String("it's on another drive than the trash");
+        return make_String(strerror(why));
+    }
+    return make_String("the trash is full of that name");
+}
+#endif

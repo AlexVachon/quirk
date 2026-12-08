@@ -5,6 +5,44 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.108.0] — 2026-12-08 — fs.trash, tree rows dragged and renamed in place, cleaner icons
+
+- **`fs.trash(path)`** (fs 1.3.0): a file or folder moved to the trash,
+  where it can be put back from: the Recycle Bin on Windows
+  (`SHFileOperationW` with undo), `~/.Trash` on macOS, the freedesktop.org
+  trash on Linux (`$XDG_DATA_HOME/Trash`: `files/` + a `.trashinfo`, a
+  free name if one is taken). An `IOError` when it can't (another drive
+  than the trash's: nothing is moved then).
+- **`TreeView.allow_drag(drag_rows, drop_rows, can_drop=)`** (ui 1.28.0):
+  a row dragged onto another row, or below the last one, the place outlined
+  while it's over one; `Widget.drop_at` / `drop_box` / `drag_label` let any
+  widget say where a drop lands.
+- **`TreeView.edit(node, on_done, on_cancel=, select=)`**: a row's name
+  edited in place (Enter / a click elsewhere keeps it, Escape doesn't).
+- **Cleaner drawn icons**: `files`, `search`, `source_control`,
+  `run_debug`, `beaker`, `extensions` (an activity bar's), rounded joins in
+  polylines and arcs; tree chevrons drawn as icons.
+
+Fixes:
+
+- **`Callable(x)`** built a new Callable with x's pointer as its function:
+  calling it crashed (SIGSEGV). It's now x itself — an Any boxing a
+  function is unwrapped, null stays null, anything else is a TypeError.
+- **A function in an `Any`** (`h: Any = f`) was stored as its text
+  (`<Callable>`), or as null: the runtime's `Any_box_callable` was never
+  declared to the module. A lambda passed to `...args` became its text
+  too. `k: Callable = h` now gives the function back.
+- **A struct in an `Any`** (`x: Any = Holder()`): reading its fields or
+  calling its methods untyped said "value has no field"; `h: Holder = x`
+  read the box as the struct. The box is opened (by its header) first.
+- **`tree.can_drop(a, b)`** on an untyped `tree`, `can_drop` a Callable
+  field, didn't compile ("no type has a method"): it calls what the field
+  holds.
+- **`for i in 0..n`**: `i` is an Int (it was Any, so `xs[i]` needed
+  `for i: Int in`).
+- **`Box(3) is Box`**: a generic's specialization is its plain name too.
+  Probes p207, p208.
+
 ## [7.107.0] — 2026-12-08 — ui 1.27.0: highlighted tree rows
 
 - **`TreeView.highlight`** (ui 1.27.0): `fn(node)` giving `[start, end]`

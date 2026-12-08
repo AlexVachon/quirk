@@ -2037,6 +2037,11 @@ void Sema::checkFor(ForNode *node)
         }
     }
 
+    // `for i in 0..n`: i is an Int (codegen counts with an i64); it was
+    // Any, so `xs[i]` was an error without `for i: Int in`.
+    if (dynamic_cast<RangeLiteralNode*>(node->iterable.get()) && node->destructureVars.empty())
+        itemType = "Int";
+
     // `for i, x in xs` over something without a key/value iterator (a
     // List, a String, …) enumerates: `i` is the index, `x` the element.
     // `for k, v in m` over a Map keeps its key/value meaning.

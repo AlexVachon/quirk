@@ -1,0 +1,59 @@
+// Three gaps: `tree.can_drop(a, b)` with `tree: Any` and can_drop a Callable
+// field didn't compile ("no type has a method"); `for i in 0..n` gave an Any
+// `i` (`xs[i]` was an error without `for i: Int in`); `Box(3) is Box` was
+// false (the specialization Box__Int wasn't its generic's plain name).
+struct Tree {
+    can_drop: Callable
+    label: String
+
+    define __init(self) -> void {
+        self.can_drop = fn(a, b) { return a == 42 }
+        self.label = "t"
+    }
+}
+
+struct Box[T] {
+    v: T
+
+    define __init(self, v: T) -> void {
+        self.v = v
+    }
+}
+
+struct Other {
+    define __init(self) -> void {
+    }
+}
+
+define fail(msg: String) -> void { print("FAIL: " + msg) }
+
+define check(tree: Any) -> Bool {
+    return Bool(tree.can_drop(42, null))
+}
+
+define main() -> void {
+    if not check(Tree()) { fail("callable field, untyped receiver") }
+    try {
+        t: Any = Tree()
+        t.label(1)
+        fail("a String field called")
+    } catch (e: TypeError) {
+    }
+    xs := [10, 20, 30]
+    total := 0
+    for i in 0..xs.length() {
+        total = total + Int(xs[i])
+    }
+    if total != 60 { fail("range index") }
+    for j in 1..3 {
+        k: Int = j * 2
+        if k != j + j { fail("range arithmetic") }
+    }
+    b := Box(3)
+    if not (b is Box) { fail("Box[Int] is Box") }
+    a: Any = Box("x")
+    if not (a is Box) { fail("Any Box[String] is Box") }
+    o: Any = Other()
+    if o is Box or 3 is Box { fail("not a Box") }
+    print("ok")
+}

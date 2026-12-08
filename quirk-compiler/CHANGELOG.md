@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.107.0] — 2026-12-08 — ui 1.27.0: highlighted tree rows
+
+- **`TreeView.highlight`** (ui 1.27.0): `fn(node)` giving `[start, end]`
+  (or `[start, end, colour]`) of a flat row's text, painted behind those
+  characters — a search's match, VS Code's orange by default. The Quirk
+  IDE's SEARCH view marks each result's match with it.
+- **Two more drawn icons**: `collapse_all` (a box with a minus over
+  another) and `clear_all` (a list with a cross).
+
 ## [7.106.0] — 2026-12-08 — `is` with a module's type, subclasses, interfaces
 
 - **`x is mod.Type`** (`w is ui.SplitView`): it parsed as `(x is mod).Type`

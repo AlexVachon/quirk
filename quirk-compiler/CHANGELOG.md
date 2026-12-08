@@ -5,6 +5,16 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.109.0] — 2026-12-08 — ui 1.29.0: file icons
+
+- **`ui.file_icon(name)`** (ui 1.29.0): a file's drawn icon and colour, by
+  its name (LICENSE, .gitignore, Makefile) or its extension — Quirk,
+  Markdown, text, JSON, config, lock, code, C / C++ / headers, CSS, shell,
+  image, font, archive, license, git; a page for anything else. Sharp at
+  any size or zoom, like the other drawn icons.
+- **`TreeView(icon=)`**: a badge that names a drawn icon is drawn, not
+  written. The Quirk IDE's Explorer and Source Control rows use file icons.
+
 ## [7.108.0] — 2026-12-08 — fs.trash, tree rows dragged and renamed in place, cleaner icons
 
 - **`fs.trash(path)`** (fs 1.3.0): a file or folder moved to the trash,

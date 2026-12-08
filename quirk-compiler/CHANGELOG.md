@@ -5,7 +5,7 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
-## [7.112.0] — 2026-12-08 — ui 1.31.0: tree scrollbars held; untyped length(); a function defined twice
+## [7.112.0] — 2026-12-08 — ui 1.31.0: tree scrollbars held; untyped length(); a function defined twice; quirk-ls 0.15.1
 
 - **ui 1.31.0:** a TreeView's scrollbar can be held and dragged, and a click
   on its track jumps there (it went to the row under it: the Quirk IDE's
@@ -20,6 +20,10 @@ only for breaking changes.
 - **A function defined twice in one file** is an error naming the first;
   the later one silently replaced it (calls checked against one signature,
   compiled against the other: "malformed IR"). Probe p211.
+- **quirk-ls 0.15.1:** a definition or a reference through a symlink in
+  the folder (`site-packages/term` → `../quirk-libs/term`) is sent with its
+  real path: a client on Windows can't follow a WSL link with a Linux
+  target, and the Quirk IDE closed on Ctrl+click.
 
 ## [7.111.0] — 2026-12-08 — reassigning an Any into a struct variable
 

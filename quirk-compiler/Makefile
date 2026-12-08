@@ -220,7 +220,7 @@ STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls
 # (quirk-ls: the Quirk language server, `quirk lsp`), v7.81.0; ls v0.15.0: inlay hints (v7.103.0).
 STDLIB_TAG_lsp ?= v0.4.0
-STDLIB_TAG_ls ?= v0.15.1
+STDLIB_TAG_ls ?= v0.15.2
 STDLIB_TAG_web ?= v1.4.0
 STDLIB_TAG_live ?= v2.11.0
 

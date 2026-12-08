@@ -4953,6 +4953,18 @@ class LLVMCodegen {
                 // `n := 5` after it, converted 5 to the String slot.
                 varGen->defineLocalVariable(lhs->value, val);
             } else {
+                // `v = x` with `x: Any` (or untyped) into a struct-typed local:
+                // unbox it as a declaration does (`v: T = x`). A bitcast read
+                // the Any box as the struct — `self` garbage in its methods.
+                Type* slotTy = vdecl->op == "=" && !inModuleScope && varGen->hasLocal(lhs->value)
+                               && !varGen->isNonlocal(lhs->value) ? localSlotType(lhs->value) : nullptr;
+                if (slotTy && val && val->getType() != slotTy && slotTy->isPointerTy()
+                    && slotTy->getPointerElementType()->isStructTy()
+                    && cast<StructType>(slotTy->getPointerElementType())->getName() != "Any"
+                    && cast<StructType>(slotTy->getPointerElementType())->getName() != "struct.Any") {
+                    bool opaque = val->getType()->isPointerTy() && val->getType()->getPointerElementType()->isIntegerTy(8);
+                    if (isAnyType(val) || opaque) val = emitUnboxToType(val, slotTy);
+                }
                 varGen->updateLocalVariable(lhs->value, val);
             }
 

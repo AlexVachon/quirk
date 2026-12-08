@@ -1,0 +1,54 @@
+// `v = x` with `x: Any` into a struct-typed local unboxes it, as `v: T = x`
+// does (7.111.0). It was a bitcast: the Any box read as the struct, its
+// methods' `self` garbage (SIGSEGV) — the Quirk IDE's Ctrl+F in a terminal.
+struct Base {
+    name: String
+    define __init(self) -> void {
+        self.name = "base"
+    }
+}
+
+struct Sub : Base {
+    items: List
+    define __init(self) -> void {
+        super().__init()
+        self.items = [1, 2]
+    }
+    define count(self) -> Int {
+        return self.items.length()
+    }
+}
+
+struct Holder {
+    focus: Base
+    define __init(self, b: Base) -> void {
+        self.focus = b
+    }
+}
+
+define pick(h: Holder) -> Sub {
+    v := Sub()
+    f: Any = h.focus
+    v = f
+    return v
+}
+
+define check(what: String, ok: Bool) -> void {
+    print((ok ? "ok   " : "FAIL ") + what)
+}
+
+define main() -> void {
+    s := Sub()
+    s.items.append(3)
+    check("reassigned from an Any field read", pick(Holder(s)).count() == 3)
+    x: Any = s
+    w := Sub()
+    w = x
+    check("reassigned from an Any local", w.count() == 3)
+    xs: List = [s]
+    u := Sub()
+    u = xs[0]
+    check("reassigned from an untyped list item", u.count() == 3)
+    w = Sub()
+    check("a plain struct still assigns", w.count() == 2)
+}

@@ -5,6 +5,14 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.111.0] — 2026-12-08 — reassigning an Any into a struct variable
+
+- **`v = x` with `x: Any`** (or an untyped value: a list item, a field read
+  through `Any`) into an existing struct-typed local now unboxes it, as the
+  declaration `v: T = x` always did. It was a bare bitcast: the Any box was
+  read as the struct, and its methods saw a garbage `self` (SIGSEGV) — the
+  Quirk IDE's Ctrl+F in a terminal. Probe p209.
+
 ## [7.110.1] — 2026-12-08 — ui 1.30.1: the extensions icon
 
 - **The `extensions` icon** (ui 1.30.1) is its neighbours' size and centred

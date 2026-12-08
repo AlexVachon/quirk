@@ -1003,9 +1003,10 @@ export function refreshDiagnostics(doc: vscode.TextDocument, quirkDiagnostics: v
             }
         }
 
-        // Spread usage: ...varName counts as a reference (identRegex misses it due to dot lookbehind)
+        // Spread usage (...varName) and a range's end (0..last) count as
+        // references (identRegex misses them due to its dot lookbehind)
         {
-            const spreadRe = /\.\.\.([a-zA-Z_]\w*)/g;
+            const spreadRe = /\.\.\.?([a-zA-Z_]\w*)/g;
             let sm;
             while ((sm = spreadRe.exec(maskedLine)) !== null) {
                 const ident = sm[1];

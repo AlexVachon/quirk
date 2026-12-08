@@ -994,6 +994,32 @@ void* quirk_opaque_index(void* obj, void* key) {
     return NULL;
 }
 
+// `x.length()` with `x` untyped (7.112.0): its own length by its type —
+// a List's items, a Map's / Set's entries, a String's characters... It was
+// compiled as String.length(), so a List was turned into its text first
+// ("[1, 2, 3]": 9). Another type: its text's length, as before.
+int64_t quirk_opaque_length(void* obj) {
+    extern int64_t Core_String_String_length(String* self);
+    extern int64_t Core_Collections_Bytes_Bytes_length(Bytes* self);
+    if (!obj) return 0;                      // (as String's methods: null-safe, a Map.get miss)
+    void* target = obj;
+    if ((uintptr_t)obj > 0xFFFFFFFFUL && quirk_is_any(obj) && ((Any*)obj)->tag == ANY_PTR && ((Any*)obj)->ptr)
+        target = ((Any*)obj)->ptr;
+    if ((uintptr_t)target > 0xFFFFFFFFUL) {
+        switch (quirk_type_of(target)) {
+            case QT_LIST:   return ((List*)target)->size;
+            case QT_TUPLE:  return ((Tuple*)target)->size;
+            case QT_MAP:    return ((Map*)target)->size;
+            case QT_SET:    return ((Set*)target)->size;
+            case QT_QUEUE:  return ((Queue*)target)->size;
+            case QT_BYTES:  return Core_Collections_Bytes_Bytes_length((Bytes*)target);
+            case QT_STRING: return Core_String_String_length((String*)target);
+            default: break;
+        }
+    }
+    return Core_String_String_length(quirk_opaque_to_string(obj));
+}
+
 // Return the type name of an opaque i8* value — safe version of Core_Primitives_Any_get_type
 // that handles tagged integers without dereferencing invalid addresses.
 String* quirk_opaque_get_type(void* val) {

@@ -1,0 +1,15 @@
+// expect-error: is defined twice in this file
+// A function defined twice in one file is an error (7.112.0); the later
+// one silently replaced the earlier ("malformed IR" when their arities
+// differed — a test helper in ui's tests).
+define f(a: Int, b: Int = 1) -> Int {
+    return a + b
+}
+
+define f(a: Int) -> Int {
+    return a
+}
+
+define main() -> void {
+    print(f(1))
+}

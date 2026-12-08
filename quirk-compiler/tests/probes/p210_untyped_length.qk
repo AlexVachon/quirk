@@ -1,0 +1,46 @@
+// `x.length()` with `x` untyped (a method called on an Any, a list item)
+// is its own length by its runtime type (7.112.0) — it was String's
+// length() of its text: "[1, 2, 3]".length() is 9. The Quirk IDE's
+// Search scrollbar (ui TreeView through an Any).
+struct Box {
+    items: List
+    define __init(self) -> void {
+        self.items = [1, 2, 3]
+    }
+    define all(self) -> List {
+        return self.items
+    }
+    define names(self) -> Map {
+        return {"a": 1, "b": 2}
+    }
+}
+
+struct Sized {
+    n: Int
+    define __init(self, n: Int) -> void {
+        self.n = n
+    }
+    define length(self) -> Int {
+        return self.n
+    }
+}
+
+define check(what: String, ok: Bool) -> void {
+    print((ok ? "ok   " : "FAIL ") + what)
+}
+
+define main() -> void {
+    t: Any = Box()
+    check("a List from a method on an Any", t.all().length() == 3)
+    check("a Map from a method on an Any", t.names().length() == 2)
+    xs: List = ["hello", [1, 2], {"k": 1}]
+    check("a String item", xs[0].length() == 5)
+    check("a List item", xs[1].length() == 2)
+    check("a Map item", xs[2].length() == 1)
+    mixed: List = [Sized(7), [1, 2], "abc", null]
+    lens := []
+    for x in mixed { lens.append(x.length()) }
+    check("a struct's own length() beside a List, a String, null", lens == [7, 2, 3, 0])
+    s: Any = "héllo"
+    check("a String in an Any", s.length() == 5)
+}

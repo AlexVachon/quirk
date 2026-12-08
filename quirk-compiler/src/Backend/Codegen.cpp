@@ -3443,6 +3443,16 @@ class LLVMCodegen {
                         return phi;
                     }
                 }
+                // `x.length()` with `x` untyped and no struct's length() for it
+                // (those dispatched above): by its runtime type — a List's items,
+                // a Map's entries, a String's characters (null: 0). It was String's
+                // on x's text: "[1, 2, 3]".length() is 9.
+                if (member->memberName == "length" && call->args.empty() && objPtr->getType()->isPointerTy() &&
+                    objPtr->getType()->getPointerElementType()->isIntegerTy(8)) {
+                    Type* i8p = Type::getInt8PtrTy(Context);
+                    FunctionCallee lenFn = TheModule->getOrInsertFunction("quirk_opaque_length", Type::getInt64Ty(Context), i8p);
+                    return Builder.CreateCall(lenFn, {objPtr}, "opaque_len");
+                }
                 if (objPtr->getType()->isPointerTy() && objPtr->getType()->getPointerElementType()->isIntegerTy(8)) {
                     // i8* is a boxed list element (String* or tagged int cast to void*); unbox via
                     // quirk_opaque_to_string_or_null so a null receiver (Map.get miss) stays null —

@@ -1062,6 +1062,22 @@ bool Sema::analyze(std::vector<std::unique_ptr<Node>> &nodes)
     for (const auto &node : nodes) registerTopLevel(node.get());
     monoPass1Done = true;
 
+    // A function defined twice in one file: the later one silently replaced
+    // the earlier — calls checked against one signature and compiled
+    // against the other ("malformed IR", or a wrong arity error). Say so.
+    {
+        std::map<std::pair<std::string, std::string>, FunctionNode*> seenFns;
+        for (const auto& node : nodes) {
+            auto* f = dynamic_cast<FunctionNode*>(node.get());
+            if (!f || !f->cls.empty() || f->isExtern || f->isDecoratorWrapper || f->filePath.empty() || f->line <= 0)
+                continue;
+            auto [it, fresh] = seenFns.insert({{f->filePath, f->name}, f});
+            if (!fresh && it->second->line != f->line)
+                reportError("'" + f->name + "' is defined twice in this file (first at line " +
+                            std::to_string(it->second->line) + "): rename one", f->line, f->col, f->filePath);
+        }
+    }
+
     // A field inferred from `self.x = ...` in a subclass's __init that a
     // parent already declares is the parent's field, not a second one —
     // it had type Any and shadowed the parent's (`self.expand = n == 0`

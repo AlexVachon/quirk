@@ -5,6 +5,22 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.112.0] — 2026-12-08 — ui 1.31.0: tree scrollbars held; untyped length(); a function defined twice
+
+- **ui 1.31.0:** a TreeView's scrollbar can be held and dragged, and a click
+  on its track jumps there (it went to the row under it: the Quirk IDE's
+  Search, Explorer...). `Widget.wants_right_click(px, py)`: a right-click
+  with no menu goes to the widget that takes it (a terminal whose program
+  has the mouse).
+- **`x.length()` with `x` untyped** (a method's result through an `Any`, a
+  list item) is its own length by its runtime type — a List's items, a
+  Map's entries, a String's characters, null 0; a struct's own `length()`
+  still wins. It was String's length of its text: `[1, 2, 3]` gave 9.
+  Probe p210.
+- **A function defined twice in one file** is an error naming the first;
+  the later one silently replaced it (calls checked against one signature,
+  compiled against the other: "malformed IR"). Probe p211.
+
 ## [7.111.0] — 2026-12-08 — reassigning an Any into a struct variable
 
 - **`v = x` with `x: Any`** (or an untyped value: a list item, a field read

@@ -1,0 +1,26 @@
+// Helper for p206: a struct hierarchy and an interface in a module, and a
+// Button (as p206 defines one too: the two must not be each other's).
+interface Named {
+    define name(self) -> String
+}
+
+struct Shape {
+    define __init(self) -> void {
+    }
+}
+
+struct Circle : Shape, Named {
+    r: Int
+    define __init(self, r: Int) -> void {
+        super().__init()
+        self.r = r
+    }
+    define name(self) -> String {
+        return "circle"
+    }
+}
+
+struct Button {
+    define __init(self) -> void {
+    }
+}

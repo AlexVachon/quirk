@@ -236,6 +236,8 @@ typedef struct {
     const char* methods;
     void* ctor;                      // Callable-ABI constructor thunk, or NULL
     const char* file;                // the source file declaring the struct
+    const char* ancestors;           // its parent structs and theirs: type ids, "105,107" (`is` matches them too)
+    const char* interfaces;          // its interfaces (and its parents'): names, "Named,Shown"
 } QuirkTypeInfo;
 static QuirkTypeInfo* quirk_types = NULL;
 static uint32_t quirk_types_cap = 0;
@@ -266,6 +268,60 @@ void quirk_register_reflect(uint32_t type_id, void* fn, const char* fields, cons
     ti->methods = methods;
     ti->ctor = ctor;
     ti->file = file;
+}
+
+// Generated per struct with parents (Codegen): its parents and theirs —
+// the structs' type ids ("105,107"), the interfaces' names ("Named,Shown")
+// — what `is` also matches.
+void quirk_register_ancestors(uint32_t type_id, const char* ids, const char* names) {
+    QuirkTypeInfo* ti = quirk_type_slot(type_id);
+    if (!ti) return;
+    ti->ancestors = ids;
+    ti->interfaces = names;
+}
+
+// Whether struct value `obj`'s type has interface `name` among its ancestors.
+int quirk_has_interface(void* obj, const char* name) {
+    QuirkTypeInfo* ti = quirk_type_slot(quirk_type_of(obj));
+    if (!ti || !ti->interfaces || !name || !*name) return 0;
+    size_t n = strlen(name);
+    for (const char* p = ti->interfaces; *p; ) {
+        const char* e = strchr(p, ',');
+        size_t len = e ? (size_t)(e - p) : strlen(p);
+        if (len == n && strncmp(p, name, n) == 0) return 1;
+        if (!e) break;
+        p = e + 1;
+    }
+    return 0;
+}
+
+extern int Core_Primitives_Quirk_isinstance(void* val, String* type_str);
+
+// `val is S` for a user struct S (type id `id`, its name `name`): a struct
+// value is one when its type is S or has S among its ancestors — by id, so
+// two modules' `Item`s aren't each other; an Any holding one is looked
+// into. Anything else: by name, as before (Core_Primitives_Quirk_isinstance).
+int quirk_is_struct(void* val, uint32_t id, String* name) {
+    void* v = val;
+    if ((uintptr_t)v > 0xFFFFFFFFUL && quirk_type_of(v) == QT_ANY) v = ((Any*)v)->ptr;
+    if ((uintptr_t)v > 0xFFFFFFFFUL) {
+        uint32_t t = quirk_type_of(v);
+        if (t >= QT_STRUCT_BASE) {
+            if (t == id) return 1;
+            QuirkTypeInfo* ti = quirk_type_slot(t);
+            if (!ti || !ti->ancestors) return 0;
+            for (const char* p = ti->ancestors; *p; ) {
+                char* e = NULL;
+                unsigned long a = strtoul(p, &e, 10);
+                if (e == p) break;
+                if ((uint32_t)a == id) return 1;
+                if (*e != ',') break;
+                p = e + 1;
+            }
+            return 0;
+        }
+    }
+    return Core_Primitives_Quirk_isinstance(val, name);
 }
 
 // A new `name` struct (its constructor with no arguments), or NULL.

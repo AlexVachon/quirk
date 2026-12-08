@@ -879,6 +879,47 @@ class LLVMCodegen {
                     ConstantInt::get(Type::getInt32Ty(Context), structGen->objectTypeId(sname)),
                     Builder.CreateGlobalStringPtr(shown), strFn});
             }
+            // Each struct's ancestors (its parents and theirs: the structs'
+            // type ids, the interfaces' names), so `circle is Shape` and
+            // `dog is Named` hold (quirk_is_struct, Quirk_isinstance).
+            {
+                FunctionCallee ancFn = TheModule->getOrInsertFunction("quirk_register_ancestors",
+                    FunctionType::get(Type::getVoidTy(Context), {Type::getInt32Ty(Context), i8p, i8p}, false));
+                for (const auto& [sname, sid] : structGen->typeIds()) {
+                    if (!StructTypes.count(sname) || StructTypes[sname]->isOpaque()) continue;
+                    // (declaredParents: the struct parents and the interfaces;
+                    // interfaceExtends: an interface's own)
+                    auto parentsOf = [&](const std::string& n) {
+                        std::vector<std::string> out;
+                        for (auto* m : {&declaredParents, &structHierarchy, &interfaceExtends}) {
+                            auto f = m->find(n);
+                            if (f != m->end()) out.insert(out.end(), f->second.begin(), f->second.end());
+                        }
+                        return out;
+                    };
+                    std::vector<std::string> todo = parentsOf(sname);
+                    if (todo.empty()) continue;
+                    std::set<std::string> seen;
+                    std::string list, names;
+                    while (!todo.empty()) {
+                        std::string p = todo.back();
+                        todo.pop_back();
+                        size_t dot = p.rfind('.');
+                        std::string key = dot == std::string::npos ? p : p.substr(dot + 1);
+                        if (!seen.insert(key).second) continue;
+                        if (structGen->typeIds().count(key))
+                            list += (list.empty() ? "" : ",") + std::to_string(structGen->objectTypeId(key));
+                        else                                   // (an interface: by its name)
+                            names += (names.empty() ? "" : ",") + (quirk::typeDisplayNames().count(key)
+                                ? quirk::withoutModule(quirk::typeDisplayNames()[key]) : key);
+                        for (const auto& q : parentsOf(key)) todo.push_back(q);
+                    }
+                    if (list.empty() && names.empty()) continue;
+                    Builder.CreateCall(ancFn, {
+                        ConstantInt::get(Type::getInt32Ty(Context), structGen->objectTypeId(sname)),
+                        Builder.CreateGlobalStringPtr(list), Builder.CreateGlobalStringPtr(names)});
+                }
+            }
             // Fields and methods by name, for run-time reflection.
             // Plus a constructor (by type name) and the declaring file.
             FunctionCallee reflFn = TheModule->getOrInsertFunction("quirk_register_reflect",
@@ -5828,6 +5869,11 @@ Value* LLVMCodegen::handleExpression(Node* node) {
             std::string typeName;
             if (auto* lit = dynamic_cast<LiteralNode*>(binOp->right.get()))
                 typeName = lit->value;
+            // A name two modules define (`Item_in_shapes`): the runtime knows
+            // it as written (`Item`: quirk_register_type's).
+            std::string internal = typeName;
+            if (quirk::typeDisplayNames().count(typeName))
+                typeName = quirk::withoutModule(quirk::typeDisplayNames()[typeName]);
 
             // Build a null-terminated C string constant for the type name
             Constant* typeNameCStr = Builder.CreateGlobalStringPtr(typeName, "type_name_cstr");
@@ -5856,7 +5902,18 @@ Value* LLVMCodegen::handleExpression(Node* node) {
                     {Type::getInt8PtrTy(Context), Type::getInt8PtrTy(Context)}, false);
                 isinstanceFn = Function::Create(ft, Function::ExternalLinkage, "Core_Primitives_Quirk_isinstance", TheModule.get());
             }
-            Value* result = Builder.CreateCall(isinstanceFn, {lvalI8, typeStrVal}, "isinstance_result");
+            Value* result = nullptr;
+            // A user struct (`x is Shape`; a subclass too): by its type id
+            // (`internal`: the literal as written, a colliding name rewritten).
+            if (!internal.empty() && structGen->typeIds().count(internal) && StructTypes.count(internal)) {
+                FunctionCallee isStructFn = TheModule->getOrInsertFunction("quirk_is_struct",
+                    FunctionType::get(Type::getInt32Ty(Context),
+                                      {Type::getInt8PtrTy(Context), Type::getInt32Ty(Context), Type::getInt8PtrTy(Context)}, false));
+                result = Builder.CreateCall(isStructFn, {lvalI8,
+                    ConstantInt::get(Type::getInt32Ty(Context), structGen->objectTypeId(internal)), typeStrVal}, "is_struct");
+            } else {
+                result = Builder.CreateCall(isinstanceFn, {lvalI8, typeStrVal}, "isinstance_result");
+            }
             return Builder.CreateICmpNE(result, ConstantInt::get(Type::getInt32Ty(Context), 0), "is_bool");
         }
         // ── end `is` ─────────────────────────────────────────────────────────

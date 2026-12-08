@@ -843,6 +843,16 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
             // `val is TypeName` — consume the type name as a string literal
             // so codegen can call Core_Primitives_Any_isinstance(val, "TypeName")
             Token typeName = advance();
+            // A module's type (`x is ui.SplitView`): the type is its last
+            // name — it parsed as `(x is ui).SplitView` ("'Bool' has no
+            // member"). A name two modules both define was rewritten to one
+            // token before parsing (applyTypeRewrites), so the last name is
+            // the type's own.
+            while (peek().type == TokenType::DOT && pos + 1 < tokens.size() &&
+                   isWordToken(tokens[pos + 1])) {
+                advance();                       // '.'
+                typeName = advance();
+            }
             auto typeNode = std::make_unique<LiteralNode>(typeName.value);
             left = std::make_unique<BinaryOpNode>("is", std::move(left), std::move(typeNode));
         } else if (opToken.type == TokenType::DOTDOT) {

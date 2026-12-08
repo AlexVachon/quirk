@@ -230,7 +230,9 @@ int Core_Primitives_Quirk_isinstance(void* val, String* type_str) {
         uint32_t ht = quirk_type_of(val);
         if (ht != QT_NONE && ht != QT_ANY) {
             extern String* quirk_opaque_get_type(void* val);
-            return Core_String_String___eq(quirk_opaque_get_type(val), type_str);
+            extern int quirk_has_interface(void* obj, const char* name);
+            if (Core_String_String___eq(quirk_opaque_get_type(val), type_str)) return 1;
+            return quirk_has_interface(val, t);         // (`dog is Named`)
         }
     }
 
@@ -238,7 +240,9 @@ int Core_Primitives_Quirk_isinstance(void* val, String* type_str) {
     if (quirk_is_any(val)) {
         Any* a = (Any*)val;
         String* actual = Core_Primitives_Any_get_type(a);
-        return Core_String_String___eq(actual, type_str);
+        if (Core_String_String___eq(actual, type_str)) return 1;
+        extern int quirk_has_interface(void* obj, const char* name);
+        return a->ptr && (uintptr_t)a->ptr > 0xFFFFFFFFUL && quirk_has_interface(a->ptr, t);   // (an Any holding a struct)
     }
 
     void* inner = *((void**)val);

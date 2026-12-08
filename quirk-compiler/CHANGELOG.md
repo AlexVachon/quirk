@@ -5,6 +5,23 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.106.0] — 2026-12-08 — `is` with a module's type, subclasses, interfaces
+
+- **`x is mod.Type`** (`w is ui.SplitView`): it parsed as `(x is mod).Type`
+  and failed with "'Bool' has no member". The type after `is` can now be
+  a dotted name.
+- **`is` matches a struct's parents and interfaces**: `circle is Shape`
+  for a `Circle : Shape`, `gone is NotFound` for an exception's subclass,
+  `dog is Named` for an interface it implements, at any depth (a
+  grandparent too) and through an `Any`. Each struct's ancestors are
+  registered with the runtime at start-up (`quirk_register_ancestors`).
+- **Two modules' same-named structs are told apart**: `is` on a user
+  struct compares type ids (`quirk_is_struct`), not names, so one
+  module's `Button` is no longer `is` the other's. Builtin types keep
+  the name check. Probe p206.
+- Still not matched: a generic struct's instance against its plain name
+  (`Box(3) is Box`).
+
 ## [7.105.0] — 2026-12-07 — ui 1.26.0: drawn icons, richer tree rows
 
 - **Drawn icons** (`ui.draw_icon(win, name, cx, cy, size, ink)`, `ui.has_icon`):

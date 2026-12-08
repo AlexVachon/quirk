@@ -1,0 +1,48 @@
+// `x is mod.Type` parsed as `(x is mod).Type` ("'Bool' has no member");
+// `is` only matched the exact type (a subclass wasn't its parent, nor an
+// interface's), and two modules' same-named structs were each other.
+from .qk_fixtures.shapes206 as shapes
+from .qk_fixtures.shapes206 use { Shape, Named }
+
+struct Ring : shapes.Circle {
+    define __init(self) -> void {
+        super().__init(1)
+    }
+}
+
+struct Button {
+    define __init(self) -> void {
+    }
+}
+
+struct Gone : Exception {
+}
+
+define fail(msg: String) -> void { print("FAIL: " + msg) }
+
+define main() -> void {
+    c := shapes.Circle(2)
+    base: shapes.Shape = c
+    a: Any = c
+    if not (base is shapes.Circle) { fail("qualified, typed") }
+    if not (a is shapes.Circle) { fail("qualified, Any") }
+    if not (c is Shape) or not (a is shapes.Shape) { fail("subclass is its parent") }
+    if not (a is Named) or not (c is shapes.Named) { fail("interface") }
+    if base is shapes.Circle and false { fail("and") }
+    r: Any = Ring()
+    if not (r is Ring and r is shapes.Circle and r is Shape and r is Named) { fail("grandparent") }
+    mine: Any = Button()
+    theirs: Any = shapes.Button()
+    if not (mine is Button) or mine is shapes.Button { fail("own Button") }
+    if not (theirs is shapes.Button) or theirs is Button { fail("module's Button") }
+    s: Any = Shape()
+    if s is shapes.Circle or s is Named { fail("parent is not its child") }
+    if 3 is Shape or null is Shape or "x" is Shape { fail("not a struct") }
+    if not ("x" is String) or not ([1] is List) { fail("builtins") }
+    try {
+        throw Gone("x")
+    } catch (e: Exception) {
+        if not (e is Gone) or not (e is Exception) { fail("exception") }
+    }
+    print("ok")
+}

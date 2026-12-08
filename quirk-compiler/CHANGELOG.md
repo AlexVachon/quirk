@@ -5,6 +5,11 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.110.1] — 2026-12-08 — ui 1.30.1: the extensions icon
+
+- **The `extensions` icon** (ui 1.30.1) is its neighbours' size and centred
+  in the activity bar: its four squares 4 px, the turned one too.
+
 ## [7.110.0] — 2026-12-08 — ui 1.30.0: trash, split and terminal icons
 
 - **Three more drawn icons** (ui 1.30.0): `trash`, `split` (a box cut in

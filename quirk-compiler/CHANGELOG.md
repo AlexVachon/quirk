@@ -5,6 +5,12 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.110.0] — 2026-12-08 — ui 1.30.0: trash, split and terminal icons
+
+- **Three more drawn icons** (ui 1.30.0): `trash`, `split` (a box cut in
+  two) and `terminal` (`>_`) — the Quirk IDE's terminal list and its New /
+  Split / Kill buttons.
+
 ## [7.109.0] — 2026-12-08 — ui 1.29.0: file icons
 
 - **`ui.file_icon(name)`** (ui 1.29.0): a file's drawn icon and colour, by

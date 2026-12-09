@@ -5,8 +5,19 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
-## [7.113.0] — 2026-12-09 — ui 1.32.0: a widget on the title bar's right
+## [7.113.0] — 2026-12-09 — ui 1.33.0: styles; a widget on the title bar's right
 
+- **`ui.Style`** (ui 1.33.0): how a widget looks — `background`, `color`,
+  `accent`, `border`, `border_color`, `radius`, `padding`, `font_size`,
+  `weight` — and its colours `hover`ed, `pressed`, `focused`, `disabled`:
+  `ui.Button("Save", style=ui.Style(background=green, hover=ui.Style(...)))`.
+  `theme.set_style("button", ...)` styles every widget of a kind,
+  `"button.danger"` the ones with `class_name="danger"`; `ui.styled(w, style,
+  class_name)` inline; `ui.style_for` for widgets of your own. Label, Button,
+  Checkbox, RadioGroup, Slider, ProgressBar, TextInput and the title bar take
+  them (the close button's red too); unset, everything looks as before.
+  `TextInput.border` starts at 0 (its 1 px edge is the default: `Style(border=0)`
+  hides it).
 - **`TitleBar.trailing`** (ui 1.32.0): a widget on the title bar's right,
   just before the window's buttons — not a drag area, and the title stops
   before it. The Quirk IDE's Update button moves there.

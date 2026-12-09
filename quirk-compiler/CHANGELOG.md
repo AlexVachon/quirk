@@ -5,6 +5,16 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.117.0] — 2026-12-09 — window 1.16.0 / ui 1.37.0: before the window closes
+
+- **`Window.on_close`** (window 1.16.0): a `fn()` run once just before the
+  window closes — `close()` or its close button — while its size and place
+  can still be read.
+- **`App.when_closing(fn)`** (ui 1.37.0): the same for an App (its title
+  bar's close too); `when_closed` still runs after. To open next time where
+  and as big as it was: read `app.win.position()`, `width()`,
+  `maximized()` there.
+
 ## [7.116.0] — 2026-12-09 — window options; private names in a package's files
 
 - **The window's frame** (window 1.15.0): `w.set_size(width, height)`,

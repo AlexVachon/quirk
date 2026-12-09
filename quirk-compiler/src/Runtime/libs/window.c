@@ -1272,6 +1272,9 @@ int64_t Window_state_raw(int64_t h) {
            ((f & QSDL_WINDOW_FULLSCREEN) ? 4 : 0) | ((f & QSDL_WINDOW_BORDERLESS) ? 8 : 0);
 }
 
+// Size, place, limits, full screen, on top, displays.
+#include "window_frame.c"
+
 #if !defined(_WIN32) && !defined(__APPLE__)
 // The X server's own Caps Lock (XkbGetState, libX11 opened when first
 // asked): it's what turns typed letters into capitals. SDL keeps a state of

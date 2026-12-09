@@ -1692,12 +1692,25 @@ std::unique_ptr<FunctionNode> Parser::parseFunction(bool allowAbstract,
     // legal in LLVM identifiers but never produced by anything else here.
     // Extern declarations stay on `<mp>_<name>` because their linkage has
     // to match the C runtime symbol they bind to.
-    bool isLibFunction = filePath.find("libs/") != std::string::npos
-                      || filePath.find("libs\\") != std::string::npos
-                      || filePath.find("lib/quirk/") != std::string::npos
-                      || filePath.find("lib\\quirk\\") != std::string::npos
-                      || filePath.find("packages/") != std::string::npos
-                      || filePath.find("packages\\") != std::string::npos;
+    //
+    // A lib is a file under a `libs`, `lib/quirk` or `packages` folder: whole
+    // folder names, as computeModulePrefix finds them. A substring test took
+    // `~/quirk-libs/ui/src/style.quirk` (or `site-packages/ui/...`) for one,
+    // with the manifest's one prefix for every file of the package and no
+    // file tag: two files' private `_pick`s were one `Ui$_pick`.
+    bool isLibFunction = false;
+    {
+        std::vector<std::string> dirs;
+        std::string seg;
+        for (char c : filePath) {
+            if (c == '/' || c == '\\') { if (!seg.empty()) dirs.push_back(seg); seg.clear(); }
+            else seg += c;
+        }
+        for (size_t i = 0; i < dirs.size(); i++)
+            if (dirs[i] == "libs" || dirs[i] == "packages" ||
+                (dirs[i] == "lib" && i + 1 < dirs.size() && dirs[i + 1] == "quirk"))
+                isLibFunction = true;
+    }
     if (isExtern) {
         node->linkageName = modulePrefix + "_" + name;
     } else if (isLibFunction) {

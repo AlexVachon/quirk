@@ -188,7 +188,7 @@ STDLIB_TAG_process ?= v1.1.0
 # window v1.10.0: Event.caps, caps_lock() (runtime v7.66.0).
 # window v1.11.0: Window.set_icon (runtime v7.67.0).
 # window v1.14.0: Window.set_zoom / zoom (runtime v7.104.0).
-STDLIB_TAG_window ?= v1.14.0
+STDLIB_TAG_window ?= v1.15.0
 # crypto v1.1.0: hash_password / verify_password / needs_rehash (scrypt), equal (runtime v7.55.0).
 STDLIB_TAG_crypto ?= v1.1.0
 # regex v1.0.1: Match.start / end in characters, ^ only at the start (runtime v7.63.0).
@@ -214,7 +214,7 @@ STDLIB_TAG_sqlite ?= v1.1.0
 # ui v1.18.1: font weights, Button colours, previewed apps (QUIRK_UI_PREVIEW) (v7.72.0).
 # ui v1.19.0: split into one file per widget family; needs relative from-imports fixed (v7.74.0).
 # ui v1.26.0: drawn icons (draw_icon), TreeView detail / decoration / actions, Button(icon=) (v7.105.0).
-STDLIB_TAG_ui ?= v1.35.0
+STDLIB_TAG_ui ?= v1.36.0
 # io v1.1.0: File.read_some / set_binary (a program talking over stdin: a language server), v7.80.0.
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls

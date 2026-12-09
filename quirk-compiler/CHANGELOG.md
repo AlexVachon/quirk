@@ -5,6 +5,26 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.116.0] — 2026-12-09 — window options; private names in a package's files
+
+- **The window's frame** (window 1.15.0): `w.set_size(width, height)`,
+  `position()`, `move(x, y)`, `center()`, `set_size_limits(min_width=,
+  min_height=, max_width=, max_height=)`, `set_fullscreen(on)`,
+  `set_always_on_top(on)` (SDL 2.0.16+), `set_resizable(on)` and their
+  readers; `window.displays()` (each `Display`'s name, bounds and usable
+  area) and `w.display()`. `window.open` takes the size limits,
+  `maximized=`, `fullscreen=` and `always_on_top=`. Each `set_` is false
+  where the system can't.
+- **`ui.App`'s window options** (ui 1.36.0): `min_width=`, `min_height=`,
+  `max_width=`, `max_height=`, `maximized=`, `fullscreen=`,
+  `always_on_top=`, `icon=`; `app.win` for the rest.
+- **Fixed: two files of one package with a private function of the same
+  name** (`_pick` in two of ui's files) were one function — "malformed IR",
+  or the wrong one called — when the package sat in a folder whose name
+  ends in `libs` or `packages` (`~/quirk-libs/ui`, `site-packages/ui`): it
+  was taken for a stdlib folder by a substring test. Folders are now
+  matched by their whole name; `tools/check_same_names.sh` covers both.
+
 ## [7.115.0] — 2026-12-09 — ui 1.35.0: layout widgets
 
 - **Layout widgets** (ui 1.35.0): `ui.Align(child, h=, v=, margin=)` and

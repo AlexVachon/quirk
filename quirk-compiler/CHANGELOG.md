@@ -5,6 +5,12 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.113.0] — 2026-12-09 — ui 1.32.0: a widget on the title bar's right
+
+- **`TitleBar.trailing`** (ui 1.32.0): a widget on the title bar's right,
+  just before the window's buttons — not a drag area, and the title stops
+  before it. The Quirk IDE's Update button moves there.
+
 ## [7.112.0] — 2026-12-08 — ui 1.31.0: tree scrollbars held; untyped length(); a function defined twice; quirk-ls 0.15.2
 
 - **ui 1.31.0:** a TreeView's scrollbar can be held and dragged, and a click

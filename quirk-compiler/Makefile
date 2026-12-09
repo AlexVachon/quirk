@@ -214,7 +214,7 @@ STDLIB_TAG_sqlite ?= v1.1.0
 # ui v1.18.1: font weights, Button colours, previewed apps (QUIRK_UI_PREVIEW) (v7.72.0).
 # ui v1.19.0: split into one file per widget family; needs relative from-imports fixed (v7.74.0).
 # ui v1.26.0: drawn icons (draw_icon), TreeView detail / decoration / actions, Button(icon=) (v7.105.0).
-STDLIB_TAG_ui ?= v1.31.0
+STDLIB_TAG_ui ?= v1.32.0
 # io v1.1.0: File.read_some / set_binary (a program talking over stdin: a language server), v7.80.0.
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls

@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.114.0] — 2026-12-09 — ui 1.34.0: styles for every widget
+
+- **Every ui widget takes styles** (ui 1.34.0): a Style's `selected` state
+  (a list's chosen row, the open tab) and its `parts` — the pieces of a
+  widget, on the theme as `"list_view.row"`, `"table.header"` (a class's:
+  `"tree_view.sidebar.row"`) or in its own `style=ui.Style(parts={...})`.
+  ListView, Table, TreeView, Tabs, Menu, MenuBar, Dropdown, TextArea,
+  ScrollView, SplitView, ToolButton, Toolbar, StatusBar, Palette,
+  DatePicker, ColorPicker, Column / Row / Panel, FileDialog, the tooltip and
+  a field's placeholder; `ui.part_for` for widgets of your own. The ui
+  README lists every kind and its parts. Unset, everything looks as before.
+
 ## [7.113.0] — 2026-12-09 — ui 1.33.0: styles; a widget on the title bar's right
 
 - **`ui.Style`** (ui 1.33.0): how a widget looks — `background`, `color`,

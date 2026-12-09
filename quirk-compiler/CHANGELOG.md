@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.115.0] — 2026-12-09 — ui 1.35.0: layout widgets
+
+- **Layout widgets** (ui 1.35.0): `ui.Align(child, h=, v=, margin=)` and
+  `ui.Center(child)` place a child at the start, centre or end of its room
+  (or stretch it); `ui.Pad` pads each side on its own (`x=`, `y=`, `top=`,
+  `left=`...); `ui.Sized` gives a child a fixed, least or most width and
+  height; `ui.Stack` lays children over each other (the top one is clicked
+  first); `ui.Wrap` puts children on lines that wrap at its width. `Row` and
+  `Column` take `align=` (start / center / end / stretch on the cross axis)
+  and `justify=` (start / center / end / between when no child
+  expands). Unset, everything lays out as before.
+
 ## [7.114.0] — 2026-12-09 — ui 1.34.0: styles for every widget
 
 - **Every ui widget takes styles** (ui 1.34.0): a Style's `selected` state

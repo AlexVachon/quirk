@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.117.1] — 2026-12-09 — ui 1.37.1: its big files split
+
+- **ui's biggest files split into focused ones** (ui 1.37.1), with no
+  change in behaviour or API: `app.quirk` (1298 lines) into the App and
+  its parts, accessibility, events, keys, timers, preview, drawing and loop
+  (`app_*.quirk`); `tree_view.quirk` into its drawing and input;
+  `controls.quirk` into Label / Button, toggles (Checkbox, RadioGroup) and
+  meters (Slider, ProgressBar); MenuBar into `menu_bar.quirk`.
+
 ## [7.117.0] — 2026-12-09 — window 1.16.0 / ui 1.37.0: before the window closes
 
 - **`Window.on_close`** (window 1.16.0): a `fn()` run once just before the

@@ -15,6 +15,8 @@
 #include "../types.h"
 
 #define PROC_RUNNING (-1000)
+#define PROC_IN_BUFFER (1 << 20)        // a spawned program's stdin pipe: what it holds unread
+#define PROC_WRITE_CHUNK (16 << 10)     // what one all-or-nothing write to it tries
 
 void* quirk_int_to_opaque(int64_t v);   // runtime.c
 
@@ -126,7 +128,18 @@ List* Process_spawn_raw(List* argv, String* cwd, List* env, int64_t inherit_env,
     SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
     HANDLE inR = NULL, inW = NULL, outR = NULL, outW = NULL, errR = NULL, errW = NULL, nul = INVALID_HANDLE_VALUE;
     int ok = 1;
-    if (in_mode == 1)  { ok = ok && CreatePipe(&inR, &inW, &sa, 0); if (ok) SetHandleInformation(inW, HANDLE_FLAG_INHERIT, 0); }
+    // (Our end of its stdin never waits — PIPE_NOWAIT, set while the pipe is
+    // still empty: switching it later fails once data waits in it, error 231.
+    // A write there is all or nothing, so writes go in chunks, and a full
+    // pipe writes 0 — proc__write_some. A bigger buffer: whole messages fit.)
+    if (in_mode == 1)  {
+        ok = ok && CreatePipe(&inR, &inW, &sa, PROC_IN_BUFFER);
+        if (ok) {
+            SetHandleInformation(inW, HANDLE_FLAG_INHERIT, 0);
+            DWORD nowait = PIPE_READMODE_BYTE | PIPE_NOWAIT;
+            SetNamedPipeHandleState(inW, &nowait, NULL, NULL);
+        }
+    }
     if (out_mode == 1) { ok = ok && CreatePipe(&outR, &outW, &sa, 0); if (ok) SetHandleInformation(outR, HANDLE_FLAG_INHERIT, 0); }
     if (err_mode == 1) { ok = ok && CreatePipe(&errR, &errW, &sa, 0); if (ok) SetHandleInformation(errR, HANDLE_FLAG_INHERIT, 0); }
     if (in_mode == 2 || out_mode == 2 || err_mode == 2)
@@ -301,37 +314,46 @@ List* Process_read_line_raw(int64_t fd) {
     return res;
 }
 
+// What of `p` (`len` bytes) the pipe takes now: the bytes written — 0 when
+// it's full — or -1 on an error (the child closed its stdin: 232) with
+// nothing written. Our end of a spawned program's stdin is in PIPE_NOWAIT
+// mode, where a write is all or nothing: so chunks, until one doesn't go.
+// (A handle that waits — the mode couldn't be set — just writes them all.)
+static int64_t proc__write_some(HANDLE h, const char* p, size_t len) {
+    size_t done = 0;
+    while (done < len) {
+        size_t n = len - done;
+        if (n > PROC_WRITE_CHUNK) n = PROC_WRITE_CHUNK;
+        DWORD w = 0;
+        if (!WriteFile(h, p + done, (DWORD)n, &w, NULL)) return done > 0 ? (int64_t)done : -1;
+        if (w == 0) break;
+        done += w;
+    }
+    return (int64_t)done;
+}
+
 int64_t Process_write_raw(int64_t fd, String* data) {
     if (fd <= 0 || !data || !data->buffer) return -1;
     const char* p = data->buffer;
     size_t left = (size_t)data->length, done = 0;
     while (left > 0) {
-        DWORD w = 0;
         quirk_gil_release();
-        BOOL ok = WriteFile((HANDLE)(intptr_t)fd, p + done, (DWORD)left, &w, NULL);
+        int64_t w = proc__write_some((HANDLE)(intptr_t)fd, p + done, left);
+        if (w == 0) Sleep(1);                         // (full: the child isn't reading yet)
         quirk_gil_acquire();
-        if (!ok) return -1;
-        done += w;
-        left -= w;
+        if (w < 0) return -1;
+        done += (size_t)w;
+        left -= (size_t)w;
     }
     return (int64_t)done;
 }
 
 // Write as much of `data` as the pipe takes now, without waiting: the bytes
-// written (0 when it's full), -1 on error. (A byte pipe in PIPE_NOWAIT mode
-// writes what fits and returns; the handle is put back to waiting after.)
+// written (0 when it's full), -1 on error.
 static int64_t proc__write_now(int64_t fd, String* data) {
     if (fd <= 0 || !data || !data->buffer) return -1;
     if (data->length == 0) return 0;
-    HANDLE h = (HANDLE)(intptr_t)fd;
-    DWORD nowait = PIPE_READMODE_BYTE | PIPE_NOWAIT, wait = PIPE_READMODE_BYTE | PIPE_WAIT;
-    if (!SetNamedPipeHandleState(h, &nowait, NULL, NULL)) return -1;
-    DWORD w = 0;
-    BOOL ok = WriteFile(h, data->buffer, (DWORD)data->length, &w, NULL);
-    DWORD err = ok ? 0 : GetLastError();
-    SetNamedPipeHandleState(h, &wait, NULL, NULL);
-    if (!ok) return (err == ERROR_NO_DATA || err == ERROR_BROKEN_PIPE) ? -1 : 0;
-    return (int64_t)w;
+    return proc__write_some((HANDLE)(intptr_t)fd, data->buffer, (size_t)data->length);
 }
 
 // [1, what's left of `data` after its first `n` bytes] — [-1, ""] for an error.
@@ -381,9 +403,10 @@ static DWORD WINAPI proc__writer(LPVOID arg) {
     ProcIO* io = (ProcIO*)arg;
     size_t done = 0;
     while (done < io->in_len) {
-        DWORD w = 0;
-        if (!WriteFile(io->h, io->in + done, (DWORD)(io->in_len - done), &w, NULL)) break;
-        done += w;
+        int64_t w = proc__write_some(io->h, io->in + done, io->in_len - done);
+        if (w < 0) break;
+        if (w == 0) Sleep(1);                         // (full: the child isn't reading yet)
+        done += (size_t)w;
     }
     CloseHandle(io->h);
     return 0;

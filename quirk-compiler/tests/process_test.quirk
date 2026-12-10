@@ -231,3 +231,62 @@ define test_shell_on_windows() -> void {
     test.assert_eq(r.stdout.trim(), "hi")
     test.assert_eq(process.shell("exit 3").code, 3)
 }
+
+// ───── write_now: written from a timer, never blocking (v1.2.0) ─────
+define test_write_now_returns_at_once_when_not_read() -> void {
+    // (a program that never reads its stdin: its pipe fills, then nothing more goes)
+    p := windows ? process.spawn(["ping", "-n", "4", "127.0.0.1"], stdin="pipe", stdout="null", stderr="null")
+                 : process.spawn(["sleep", "3"], stdin="pipe")
+    test.assert_eq(p.write_now("x" * 1000), "")       // (a small one goes: it waits there, unread)
+    chunk := "x" * 100000
+    t0 := time.now_ms()
+    left := ""
+    i := 0
+    while i < 30 {
+        left = p.write_now(chunk)
+        i = i + 1
+    }
+    test.assert_true(time.now_ms() - t0 < 1000)
+    test.assert_eq(left, chunk)                     // (full: none of it taken)
+    p.kill()
+    p.wait()
+}
+
+define test_write_now_rest_goes_later() -> void {
+    // (a reader that starts late: what the pipe didn't take goes on later calls)
+    p := windows ? process.spawn(["findstr", "zzz"], stdin="pipe", stdout="null")
+                 : process.spawn(["sh", "-c", "sleep 0.3; wc -c"], stdin="pipe")
+    left := "é\n" + ("y" * 99 + "\n") * 30000         // (more than a pipe holds; a 2-byte char first)
+    tries := 0
+    while left != "" and tries < 5000 {
+        left = p.write_now(left)
+        time.sleep(2)
+        tries = tries + 1
+    }
+    test.assert_eq(left, "")
+    p.close_stdin()
+    if not windows { test.assert_eq(p.read().trim(), "3000003") }
+    p.wait()
+}
+
+define test_write_now_all_at_once() -> void {
+    p := process.spawn(windows ? ["findstr", "x"] : ["cat"], stdin="pipe")
+    test.assert_eq(p.write_now("x\n"), "")
+    p.close_stdin()
+    test.assert_eq(p.read().trim(), "x")
+    p.wait()
+}
+
+define test_write_now_after_it_closed() -> void {
+    p := process.spawn(windows ? ["cmd", "/c", "exit"] : ["true"], stdin="pipe")
+    p.wait()
+    test.assert_throws(fn() { p.write_now("x" * 200000) })
+}
+
+// (write waits for a slow reader, however much: the pipe's never-waiting end on Windows)
+define test_write_more_than_a_pipe_holds() -> void {
+    p := process.spawn(windows ? ["findstr", "zzz"] : ["sh", "-c", "sleep 0.2; cat > /dev/null"], stdin="pipe", stdout="null")
+    p.write(("y" * 99 + "\n") * 30000)
+    p.close_stdin()
+    test.assert_eq(p.wait(), windows ? 1 : 0)       // (findstr: no line matched — 1)
+}

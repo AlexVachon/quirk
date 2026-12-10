@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.119.1] — 2026-12-10 — typing on Windows no longer crashes the IDE
+
+- Fixed: on Windows, `Process.write_now` threw ("it closed its stdin?")
+  once data waited unread in the pipe — the IDE crashed as you typed
+  faster than its language server read. Switching a pipe to not waiting
+  fails while data is in it (error 231): a spawned program's stdin is now
+  made not waiting once, when it's started, and written in chunks (a write
+  there is all or nothing); its pipe holds 1 MB. `write` and `communicate`
+  wait for it as before.
+- lsp 0.5.1: a server gone — what's sent to it is dropped (said in
+  `Client.log`), never thrown at the caller.
+
 ## [7.119.0] — 2026-12-10 — process 1.2.0 / lsp 0.5.0: never waiting on a busy program
 
 - **`Process.write_now(data)`** (process 1.2.0): writes what the program

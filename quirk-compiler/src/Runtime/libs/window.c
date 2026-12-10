@@ -327,10 +327,16 @@ typedef struct {
     int hit_on, ndrag, nholes, border;
     QSdlRect drag[8];
     QSdlRect holes[32];
+    int target;            // the canvas drawn into (its image slot + 1; 0: the window) — window_canvas.c
 } QWin;
 
 static QWin qwins[QWIN_MAX];
 static int qwin_headless = 0;
+// Bumped when the GPU lost what canvases held (SDL's RENDER_TARGETS_RESET /
+// RENDER_DEVICE_RESET: Direct3D after a lock screen, a display change).
+static int64_t qwin_targets_gen = 0;
+#define QSDL_RENDER_TARGETS_RESET 0x2000
+#define QSDL_RENDER_DEVICE_RESET  0x2001
 
 // The modifier keys held now (for mouse events, which don't carry them):
 // Shift 1, Ctrl 2, Alt 4, Meta / Cmd 8 — keys' `d` bits.
@@ -414,6 +420,10 @@ static void qwin_pump(void) {
         if (type == QSDL_QUIT) {                   // e.g. Ctrl+C / last window: close all
             ev.kind = QEV_CLOSE;
             for (int i = 0; i < QWIN_MAX; i++) if (qwins[i].used) qwin_push(&qwins[i], &ev);
+            continue;
+        }
+        if (type == QSDL_RENDER_TARGETS_RESET || type == QSDL_RENDER_DEVICE_RESET) {
+            qwin_targets_gen++;                    // (canvases: drawn again — Canvas.ok())
             continue;
         }
         QWin* w = qwin_by_id(qev_u32(&se, 8));
@@ -1005,9 +1015,12 @@ void Window_text_raw(int64_t h, String* text, int64_t x, int64_t y, int64_t colo
 
 // Show what has been drawn since the last present. With vsync this
 // waits for the display; other tasks run meanwhile.
+static void qwin_canvas_end(QWin* w);
+
 void Window_present_raw(int64_t h) {
     QWin* w = qwin_get(h);
     if (!w) return;
+    if (w->target) qwin_canvas_end(w);             // (a canvas left being drawn into: the window's again)
     quirk_gil_release();
     qsdl.RenderPresent(w->ren);
     quirk_gil_acquire();
@@ -1442,7 +1455,23 @@ int64_t Window_set_icon_raw(int64_t h, String* path) {
 // ----- images (PNG / JPEG / BMP / GIF / TGA) -----
 
 #define QIMG_MAX 1024
-static struct { int used; int64_t win; void* tex; int w, h; } qimgs[QIMG_MAX];
+// w, h: logical pixels; sc: texture pixels per logical one (1 for a file's
+// image; a canvas is made at the window's scale — window_canvas.c).
+static struct { int used; int64_t win; void* tex; int w, h; float sc; int target; int64_t serial; } qimgs[QIMG_MAX];
+
+// An image's handle: its slot and a serial number, so a handle kept past
+// its image (freed, or its window closed: the slot taken again since) is
+// no one's — drawing or freeing it does nothing to the slot's new image.
+static int64_t qimg_serial = 0;
+static int64_t qimg_handle(int slot) {
+    qimgs[slot].serial = ++qimg_serial;
+    return qimgs[slot].serial * QIMG_MAX + slot;
+}
+static int qimg_slot(int64_t img) {
+    if (img < 0) return -1;
+    int s = (int)(img % QIMG_MAX);
+    return qimgs[s].used && qimgs[s].serial == img / QIMG_MAX ? s : -1;
+}
 
 // Load an image file for drawing in window `h`; returns an image handle
 // or -1. A GIF gives its first frame. Decoding runs with the task lock
@@ -1471,18 +1500,20 @@ int64_t Window_image_load_raw(int64_t h, String* path) {
     qimgs[slot].used = 1;
     qimgs[slot].win = h;
     qimgs[slot].tex = tex;
+    qimgs[slot].sc = 1.0f;
+    qimgs[slot].target = 0;
     qsdl.QueryTexture(tex, NULL, NULL, &qimgs[slot].w, &qimgs[slot].h);
     qsdl.SetTextureBlendMode(tex, QSDL_BLENDMODE_BLEND);
-    return slot;
+    return qimg_handle(slot);
 }
 
 // [width, height] of an image, or [0, 0].
 List* Window_image_size_raw(int64_t img) {
     List* res = (List*)quirk_alloc(QT_LIST, sizeof(List));
     Core_Collections_List_List___init(res);
-    int ok = img >= 0 && img < QIMG_MAX && qimgs[img].used;
-    Core_Collections_List_List_append(res, quirk_int_to_opaque(ok ? qimgs[img].w : 0));
-    Core_Collections_List_List_append(res, quirk_int_to_opaque(ok ? qimgs[img].h : 0));
+    int s = qimg_slot(img);
+    Core_Collections_List_List_append(res, quirk_int_to_opaque(s >= 0 ? qimgs[s].w : 0));
+    Core_Collections_List_List_append(res, quirk_int_to_opaque(s >= 0 ? qimgs[s].h : 0));
     return res;
 }
 
@@ -1492,25 +1523,40 @@ List* Window_image_size_raw(int64_t img) {
 void Window_image_draw_raw(int64_t h, int64_t img, int64_t x, int64_t y, int64_t dw, int64_t dh,
                            int64_t sx, int64_t sy, int64_t sw, int64_t sh, int64_t alpha) {
     QWin* w = qwin_get(h);
-    if (!w || img < 0 || img >= QIMG_MAX || !qimgs[img].used || qimgs[img].win != h) return;
+    int s = qimg_slot(img);
+    if (!w || s < 0 || qimgs[s].win != h) return;
+    img = s;
     int iw = qimgs[img].w, ih = qimgs[img].h;
     QSdlRect src = { (int)sx, (int)sy, sw < 0 ? iw - (int)sx : (int)sw, sh < 0 ? ih - (int)sy : (int)sh };
     if (src.w <= 0 || src.h <= 0) return;
     QSdlRect dst = { (int)x, (int)y, dw < 0 ? src.w : (int)dw, dh < 0 ? src.h : (int)dh };
+    float sc = qimgs[img].sc;
+    if (sc != 1.0f) {                              // (a canvas: its texture's pixels, from logical ones)
+        src.x = (int)((float)src.x * sc + 0.5f); src.y = (int)((float)src.y * sc + 0.5f);
+        src.w = (int)((float)src.w * sc + 0.5f); src.h = (int)((float)src.h * sc + 0.5f);
+    }
     qsdl.SetTextureAlphaMod(qimgs[img].tex, (uint8_t)(alpha < 0 ? 0 : alpha > 255 ? 255 : alpha));
     qsdl.RenderCopy(w->ren, qimgs[img].tex, &src, &dst);
 }
 
 static void qwin_free_images_of(int64_t h) {
+    QWin* w = qwin_get(h);
+    if (w && w->target) qwin_canvas_end(w);
     for (int i = 0; i < QIMG_MAX; i++)
         if (qimgs[i].used && qimgs[i].win == h) { qsdl.DestroyTexture(qimgs[i].tex); qimgs[i].used = 0; }
 }
 
 void Window_image_free_raw(int64_t img) {
-    if (img < 0 || img >= QIMG_MAX || !qimgs[img].used) return;
-    if (qwin_get(qimgs[img].win)) qsdl.DestroyTexture(qimgs[img].tex);
+    int s = qimg_slot(img);
+    if (s < 0) return;
+    img = s;
+    QWin* w = qwin_get(qimgs[img].win);
+    if (w && w->target == img + 1) qwin_canvas_end(w);     // (freed while drawn into)
+    if (w) qsdl.DestroyTexture(qimgs[img].tex);
     qimgs[img].used = 0;
 }
+
+#include "window_canvas.c"
 
 // ----- time -----
 

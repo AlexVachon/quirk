@@ -1,0 +1,115 @@
+// window 1.17.0: canvases — images drawn into once (render targets), then
+// drawn in the window each frame. Headless (SDL's dummy driver: software
+// rendering); skipped (passes) without SDL2.
+use window
+use test
+
+// (pixel() is the colour without its alpha)
+define _rgb(c: Int) -> Int {
+    return c % 16777216
+}
+
+define test_what_is_drawn_into_a_canvas_is_drawn_with_it() -> void {
+    if not window.available() { return }
+    w := window.open("canvas", 120, 80, headless=true)
+    c := w.canvas(40, 20)
+    test.assert_eq(c.width, 40)
+    test.assert_eq(c.height, 20)
+    w.draw_into(c)
+    w.rect(0, 0, 40, 20, window.red())
+    w.rect(10, 5, 5, 5, window.green())                 // (its own coordinates: 0, 0 its corner)
+    w.draw_into(null)
+    w.clear(window.black())
+    w.image(c, 30, 40)
+    test.assert_eq(w.pixel(32, 42), _rgb(window.red()))
+    test.assert_eq(w.pixel(42, 47), _rgb(window.green()))
+    test.assert_eq(w.pixel(10, 10), _rgb(window.black()))     // (beside it: the window's)
+    test.assert_eq(w.pixel(75, 45), _rgb(window.black()))
+    // Drawn again: as often as needed, wherever.
+    w.image(c, 0, 0)
+    test.assert_eq(w.pixel(1, 1), _rgb(window.red()))
+    test.assert_true(c.ok())
+    w.close()
+}
+
+define test_a_canvas_is_transparent_until_drawn() -> void {
+    if not window.available() { return }
+    w := window.open("clear", 100, 60, headless=true)
+    c := w.canvas(50, 50)
+    w.draw_into(c)
+    w.rect(0, 0, 10, 10, window.white())
+    w.draw_into(null)
+    w.clear(window.blue())
+    w.image(c, 0, 0)
+    test.assert_eq(w.pixel(5, 5), _rgb(window.white()))
+    test.assert_eq(w.pixel(30, 30), _rgb(window.blue()))      // (not drawn: the window shows through)
+    // Drawn into again: cleared first (clear=false keeps what it held).
+    w.draw_into(c)
+    w.rect(20, 20, 5, 5, window.red())
+    w.draw_into(null)
+    w.draw_into(c, clear=false)
+    w.rect(40, 40, 5, 5, window.green())
+    w.draw_into(null)
+    w.clear(window.blue())
+    w.image(c, 0, 0)
+    test.assert_eq(w.pixel(5, 5), _rgb(window.blue()))
+    test.assert_eq(w.pixel(22, 22), _rgb(window.red()))
+    test.assert_eq(w.pixel(42, 42), _rgb(window.green()))
+    w.close()
+}
+
+define test_the_windows_clip_stays() -> void {
+    if not window.available() { return }
+    w := window.open("clip", 100, 60, headless=true)
+    c := w.canvas(30, 30)
+    w.clear(window.black())
+    w.clip(0, 0, 20, 20)
+    w.draw_into(c)
+    w.rect(0, 0, 30, 30, window.red())                  // (the window's clip: not the canvas's)
+    w.clip(0, 0, 10, 30)
+    w.rect(0, 0, 30, 30, window.green())                // (its own: inside it)
+    w.draw_into(null)
+    w.rect(0, 0, 100, 60, window.white())               // (the window's clip again)
+    test.assert_eq(w.pixel(10, 10), _rgb(window.white()))
+    test.assert_eq(w.pixel(50, 30), _rgb(window.black()))
+    w.unclip()
+    w.image(c, 40, 0)
+    test.assert_eq(w.pixel(45, 5), _rgb(window.green()))
+    test.assert_eq(w.pixel(65, 25), _rgb(window.red()))
+    w.close()
+}
+
+define test_present_draws_into_the_window_again() -> void {
+    if not window.available() { return }
+    w := window.open("present", 60, 40, headless=true)
+    c := w.canvas(10, 10)
+    w.draw_into(c)
+    w.present()
+    w.clear(window.green())
+    test.assert_eq(w.pixel(30, 20), _rgb(window.green()))
+    w.close()
+}
+
+define test_not_ok_once_freed_or_zoomed() -> void {
+    if not window.available() { return }
+    w := window.open("ok", 60, 40, headless=true)
+    c := w.canvas(10, 10)
+    test.assert_true(c.ok())
+    if w.set_zoom(2.0) {
+        test.assert_false(c.ok())                         // (another scale: made again)
+        d := w.canvas(10, 10)
+        test.assert_true(d.ok())
+        w.draw_into(d)
+        w.rect(0, 0, 10, 10, window.red())
+        w.draw_into(null)
+        w.clear(window.black())
+        w.image(d, 5, 5)
+        test.assert_eq(w.pixel(14, 14), _rgb(window.red()))   // (logical pixels, the full resolution)
+        test.assert_eq(w.pixel(16, 16), _rgb(window.black()))
+        w.set_zoom(1.0)
+    }
+    c.free()
+    test.assert_false(c.ok())
+    test.assert_throws(fn() { w.draw_into(c) })
+    w.close()
+}

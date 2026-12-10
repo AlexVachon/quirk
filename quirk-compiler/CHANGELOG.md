@@ -5,6 +5,22 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.120.0] — 2026-12-10 — window 1.17.0: canvases
+
+- **Canvases** (window 1.17.0): `w.canvas(width, height)` — an image to
+  draw into (`w.draw_into(c)` ... `w.draw_into(null)`; `present` goes back
+  to the window too), then draw with `w.image(c, x, y)` as often as needed:
+  what doesn't change every frame drawn once. Made at the window's
+  resolution; the window's clip and scale are kept while drawing into it.
+  `c.ok()` is false once it must be drawn again — the GPU lost it (Windows:
+  SDL's RENDER_TARGETS_RESET), the scale changed, it was freed or its window
+  closed.
+- Fixed: an image's handle was its slot, so one freed after its window
+  closed could free another image since put there; handles now carry a
+  serial number, and one kept past its image is no one's.
+- The IDE's editor (editor 0.30.0) draws its minimap from a canvas: about
+  1 ms a frame less.
+
 ## [7.119.1] — 2026-12-10 — typing on Windows no longer crashes the IDE
 
 - Fixed: on Windows, `Process.write_now` threw ("it closed its stdin?")

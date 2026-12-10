@@ -189,7 +189,8 @@ STDLIB_TAG_process ?= v1.2.0
 # window v1.10.0: Event.caps, caps_lock() (runtime v7.66.0).
 # window v1.11.0: Window.set_icon (runtime v7.67.0).
 # window v1.14.0: Window.set_zoom / zoom (runtime v7.104.0).
-STDLIB_TAG_window ?= v1.16.0
+# window v1.17.0: canvases — w.canvas, draw_into (runtime Window_canvas_*, v7.120.0).
+STDLIB_TAG_window ?= v1.17.0
 # crypto v1.1.0: hash_password / verify_password / needs_rehash (scrypt), equal (runtime v7.55.0).
 STDLIB_TAG_crypto ?= v1.1.0
 # regex v1.0.1: Match.start / end in characters, ^ only at the start (runtime v7.63.0).

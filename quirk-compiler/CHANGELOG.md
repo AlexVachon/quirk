@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.118.0] — 2026-12-10 — ui 1.38.0: theme files
+
+- **Theme files** (ui 1.38.0): a Theme read from or written to JSON —
+  `load_theme(path)`, `save_theme(theme, path)`, `theme_from_json(text)`,
+  `theme_to_json(theme)`. A file has `name`, `base` (`"dark"` or
+  `"light"`: the theme it starts from), `colors` (any of `THEME_COLOURS`,
+  as `"#rrggbb"` or `"#rrggbbaa"`) and `styles` (per widget, with states
+  and parts). Unknown keys and bad values throw a `ThemeError` naming the
+  file and the place, e.g. `styles.button.hover.backgrond: not a style's
+  field`.
+- **`Theme.name` and `Theme.base`**: `dark()` and `light()` set them.
+
 ## [7.117.1] — 2026-12-09 — ui 1.37.1: its big files split
 
 - **ui's biggest files split into focused ones** (ui 1.37.1), with no

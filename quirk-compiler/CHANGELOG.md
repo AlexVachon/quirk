@@ -5,6 +5,19 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.122.0] — 2026-12-10 — ui 1.40.0: the widget inspector
+
+- **The widget inspector** (ui 1.40.0): `app.inspect()` — or F12 in any ui
+  app run with `QUIRK_UI_INSPECT=1` — outlines the widget under the mouse
+  and says what it is: its type (your own widget's struct too), the theme
+  styles that name it (`button`, `button.secondary`, "(set)" by the ones
+  the theme has: a theme file's `styles` keys), the style it was drawn
+  with (colours with a sample, sizes, states, parts), its box, least size,
+  state and what it's inside. A click pins one, the arrows walk the tree,
+  Ctrl+C copies the card, Escape closes it. `ui.inspect_rows` /
+  `ui.inspect_text` give the card for any widget.
+- The IDE: Developer: Inspect Widgets (Ctrl+Shift+I).
+
 ## [7.121.1] — 2026-12-10 — a module's alias is its own
 
 - Fixed: a `use X` (no `{ ... }`) made its alias `X` everyone's — another

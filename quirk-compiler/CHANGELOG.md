@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.121.0] — 2026-12-10 — ui 1.39.0: editor colours in theme files
+
+- **Editor colours in theme files** (ui 1.39.0): a theme file's `editor`
+  section — a code editor's colours by name (`"keyword": "#ff79c6"`,
+  `"selection": "#44475a"`...) — is read into `theme.editor` and written
+  back by `theme_to_json`; a colour it can't read is a `ThemeError` naming
+  it (`editor.keyword: ...`).
+- The IDE paints its editors from it: names not given keep the dark or
+  light editor theme's colours; a name the editor doesn't have is an error
+  naming the file, and the IDE keeps the Dark theme.
+
 ## [7.120.0] — 2026-12-10 — window 1.17.0: canvases
 
 - **Canvases** (window 1.17.0): `w.canvas(width, height)` — an image to

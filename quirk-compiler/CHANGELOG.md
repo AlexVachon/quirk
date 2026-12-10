@@ -5,6 +5,21 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.119.0] — 2026-12-10 — process 1.2.0 / lsp 0.5.0: never waiting on a busy program
+
+- **`Process.write_now(data)`** (process 1.2.0): writes what the program
+  takes now, without waiting, and returns the rest (`""` when it took it
+  all; all of it while its pipe is full — it isn't reading). For a UI
+  talking to a busy program: keep the rest, write it on a later tick.
+- **lsp's `Client` never blocks on a busy server** (lsp 0.5.0): what the
+  server's stdin doesn't take waits and goes on the next `poll()`s, in
+  order (`sending()` meanwhile). `notify(..., replaces=key)`: one with the
+  same key not sent yet is replaced, in its place — a document's whole text
+  sent again before the last went.
+- Fixed: typing fast in the IDE froze it (up to 30 s): each key sent the
+  file's whole text to the language server, and once its pipe was full the
+  write waited for the server's compile to end.
+
 ## [7.118.0] — 2026-12-10 — ui 1.38.0: theme files
 
 - **Theme files** (ui 1.38.0): a Theme read from or written to JSON —

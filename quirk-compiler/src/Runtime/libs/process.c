@@ -447,6 +447,59 @@ int64_t Process_write_raw(int64_t fd, String* data) {
 #endif
 }
 
+// Write as much of `data` as `fd` takes now, without waiting: the bytes
+// written (0 when the pipe is full: the child isn't reading), -1 on error
+// (the child closed its stdin). For a UI writing to a busy program: what's
+// left goes on a later tick.
+static int64_t proc__write_now(int64_t fd, String* data) {
+    if (fd < 0 || !data || !data->buffer) return -1;
+    if (data->length == 0) return 0;
+    struct pollfd pf = { (int)fd, POLLOUT, 0 };
+    int r;
+    do { r = poll(&pf, 1, 0); } while (r < 0 && errno == EINTR);
+    if (r < 0 || (pf.revents & (POLLERR | POLLNVAL))) return -1;
+    if (r == 0) return 0;
+    int flags = fcntl((int)fd, F_GETFL);
+    if (flags >= 0 && !(flags & O_NONBLOCK)) fcntl((int)fd, F_SETFL, flags | O_NONBLOCK);
+    ssize_t n;
+    do { n = write((int)fd, data->buffer, (size_t)data->length); } while (n < 0 && errno == EINTR);
+    int err = errno;
+    if (flags >= 0 && !(flags & O_NONBLOCK)) fcntl((int)fd, F_SETFL, flags);
+    if (n < 0) return (err == EAGAIN || err == EWOULDBLOCK) ? 0 : -1;
+    return (int64_t)n;
+}
+
+// [1, what's left of `data` after its first `n` bytes] — [-1, ""] for an error.
+static List* proc__write_left(String* data, int64_t n) {
+    List* res = proc__new_list();
+    if (n < 0) {
+        proc__push_int(res, -1);
+        Core_Collections_List_List_append(res, make_String(""));
+        return res;
+    }
+    proc__push_int(res, 1);
+    if (n == 0) {
+        Core_Collections_List_List_append(res, data);
+    } else if (n >= data->length) {
+        Core_Collections_List_List_append(res, make_String(""));
+    } else {
+        int64_t left = data->length - n;
+        char* rest = (char*)GC_malloc_atomic((size_t)left + 1);
+        memcpy(rest, data->buffer + n, (size_t)left);
+        rest[left] = '\0';
+        Core_Collections_List_List_append(res, make_String_len(rest, left));
+    }
+    return res;
+}
+
+// What `data` the pipe didn't take now, without waiting: [1, rest] ("" when
+// it took it all; `data` itself when it's full), [-1, ""] on an error (the
+// child closed its stdin). For a UI writing to a busy program: the rest goes
+// on a later tick.
+List* Process_write_now_raw(int64_t fd, String* data) {
+    return proc__write_left(data, proc__write_now(fd, data));
+}
+
 // Feed `input` to `in_fd` (then close it), collect `out_fd` / `err_fd`
 // to the end, and wait for `pid` — all at once, so a child filling one
 // pipe while we wait on another can't deadlock. `timeout_ms` -1 = no

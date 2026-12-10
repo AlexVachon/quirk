@@ -178,7 +178,8 @@ STDLIB_TAG_test ?= v1.1.0
 STDLIB_TAG_fs ?= v1.3.0
 # process v1.0.0 is the initial release; v1.0.1 requires compiler 7.18.0 (runtime Process_*).
 # process v1.1.0: Process.read_now / read_err_now, output_ended, close (runtime Process_read_now_raw, v7.64.0).
-STDLIB_TAG_process ?= v1.1.0
+# process v1.2.0: Process.write_now — without waiting, the rest returned (runtime Process_write_now_raw, v7.119.0).
+STDLIB_TAG_process ?= v1.2.0
 # process v1.0.2: shell() uses cmd.exe /c on Windows (sys.platform, v7.24.0).
 # window v1.0.0 is the initial release (runtime Window_*, SDL2 via dlopen, v7.20.0).
 # window v1.1.0: PNG / JPEG / GIF / TGA images, sprite-sheet regions, alpha (v7.22.0).
@@ -219,7 +220,8 @@ STDLIB_TAG_ui ?= v1.38.0
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls
 # (quirk-ls: the Quirk language server, `quirk lsp`), v7.81.0; ls v0.15.0: inlay hints (v7.103.0).
-STDLIB_TAG_lsp ?= v0.4.0
+# lsp v0.5.0: Client never blocks on a busy server (process.write_now; notify(replaces=), v7.119.0).
+STDLIB_TAG_lsp ?= v0.5.0
 STDLIB_TAG_ls ?= v0.15.2
 STDLIB_TAG_web ?= v1.4.0
 STDLIB_TAG_live ?= v2.11.0

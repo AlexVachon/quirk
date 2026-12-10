@@ -32,6 +32,12 @@ struct VisibilityContext {
     // Scoped per-module so two different files can alias the same
     // symbol to different local names without colliding.
     std::map<std::string, std::string> importAliases; // local → source
+    // The module aliases this module's own `use X` lines make (`X`, or
+    // its `as` name). A `use` binds its alias where every module sees it,
+    // so a bare call `name(...)` is a call to a module only in a module
+    // that has `name` here — elsewhere (another package's `use .input`)
+    // it's the function or builtin of that name.
+    std::set<std::string> moduleAliases;
 };
 // -------------------------------
 

@@ -1,0 +1,3 @@
+define loud(s: String) -> String {
+    return s.upper()
+}

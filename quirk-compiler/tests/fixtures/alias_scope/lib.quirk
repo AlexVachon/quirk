@@ -1,0 +1,7 @@
+// alias_scope_test's module with its own `use .shout`: that alias is
+// this module's, not its importer's (which has a function named shout).
+use .shout
+
+define lib_value() -> String {
+    return shout.loud("lib")
+}

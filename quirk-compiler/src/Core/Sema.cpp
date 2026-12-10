@@ -1296,6 +1296,7 @@ void Sema::checkUse(UseNode *node)
         }
 
         defineVariable(alias, "MODULE$" + node->moduleName);
+        ctx.moduleAliases.insert(alias);
 
         std::string modName = node->moduleName;
         std::replace(modName.begin(), modName.end(), '/', '.');
@@ -3105,6 +3106,17 @@ std::string Sema::checkCall(CallNode *node)
             // while still allowing the two valid forms:
             //     use slug; slug.slug(base)     // dotted access
             //     from slug use { slug }; slug(base)
+            // Another module's alias (a package's own `use .input`): not
+            // this module's — the name is the function or builtin it says.
+            if (vtype.rfind("MODULE$", 0) == 0) {
+                auto own = moduleVisibility.find(contextModuleName());
+                if (own == moduleVisibility.end() || own->second.moduleAliases.count(l->value) == 0) {
+                    // (a function's binding is its return type: what
+                    // resolveVariable gives when no alias hides it)
+                    FunctionNode* f = lookupTopLevel(l->value);
+                    vtype = f ? (f->returnType.empty() ? "void" : f->returnType) : "Any";
+                }
+            }
             if (vtype.rfind("MODULE$", 0) == 0) {
                 const std::string ctxMod = contextModuleName();
                 // Single map lookup instead of count+[] (each was O(log n)).

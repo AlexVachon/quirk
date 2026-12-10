@@ -1,0 +1,16 @@
+// A module alias belongs to the module whose `use` made it: another
+// module's `use .shout` doesn't turn this file's own shout(...) calls into
+// calls to that module ("cannot call module '.shout' directly", before
+// 7.121.1 — an editor part named input.quirk broke console's input()).
+use test
+from .fixtures.alias_scope.lib use { lib_value }
+
+define shout(s: String) -> String {
+    return s + "!"
+}
+
+define test_own_function_not_another_modules_alias() -> void {
+    test.assert_eq(shout("hi"), "hi!")
+    test.assert_eq(lib_value(), "LIB")
+}
+

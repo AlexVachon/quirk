@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.121.1] — 2026-12-10 — a module's alias is its own
+
+- Fixed: a `use X` (no `{ ... }`) made its alias `X` everyone's — another
+  module's own function `X(...)` was then "cannot call module 'X'
+  directly". A package's `use .input` broke `console`'s `input()` and so
+  every program using both. A bare call `X(...)` is a call to the module
+  only in the module that wrote the `use`; elsewhere it's the function
+  named `X`, as without it.
+
 ## [7.121.0] — 2026-12-10 — ui 1.39.0: editor colours in theme files
 
 - **Editor colours in theme files** (ui 1.39.0): a theme file's `editor`

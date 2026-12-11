@@ -5,6 +5,24 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.125.0] — 2026-12-11 — strings keep their NUL bytes
+
+- Fixed: a String holding a NUL byte (a file read whole, a socket's data)
+  was cut at it by the methods that make a new String. `substring` /
+  `[a:b]` of an ELF program's text gave `"\x7fELF\x02\x01\x01"` — the
+  new String's length was measured with `strlen`. Now every one keeps the
+  bytes it has: `substring`, `trim`, `lstrip` / `rstrip`, `repeat`,
+  `reverse`, `upper` / `lower` and the other cases, `ljust` / `rjust` /
+  `zfill`, `encode`, a `for c in s` character.
+- `split`, `lines`, `replace` and `remove` find their separator by length
+  (their own search: `strstr` stopped at a NUL; Windows has no `memmem`):
+  a NUL in the text is kept, and is a separator like another.
+- Fixed: `lines()` on text with lone `\r`s wrote past its list (it counted
+  only the `\n`s); `split("")` gave "" for a NUL byte.
+- The IDE: a binary file's notice has Show as Hex (a read-only hex view);
+  a WSL symlink Windows can't follow (`/usr/bin/animate`) opens its
+  target, and a file that can't be read is notified — it closed the IDE.
+
 ## [7.124.0] — 2026-12-11 — ui 1.42.0: slow frames logged
 
 - ui 1.42.0: run a ui app with `QUIRK_UI_FRAMES=1` and each slow frame

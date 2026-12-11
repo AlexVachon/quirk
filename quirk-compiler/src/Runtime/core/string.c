@@ -732,7 +732,7 @@ String* Core_String_StringIterator___next(StringIterator* self) {
     memcpy(raw, str->buffer + self->idx, nb);
     raw[nb] = '\0';
     self->idx += nb;
-    return make_String_taking_ownership(raw);
+    return make_String_len(raw, nb);
 }
 
 StringIterator* Core_String_String___iter(String* self) {
@@ -902,7 +902,7 @@ static String* u8_case(String* self, int mode) {
         first = 0;
     }
     out[o] = '\0';
-    return make_String_taking_ownership(out);
+    return make_String_len(out, o);
 }
 
 // ==========================================
@@ -946,7 +946,7 @@ String* Core_String_String_encode(String* self) {
         }
     }
     temp[pos] = '\0';
-    return make_String_taking_ownership(temp);
+    return make_String_len(temp, pos);
 }
 
 int64_t Core_String_String_count(String* self, String* sub) {
@@ -1013,24 +1013,49 @@ String* Core_String_String_trim(String* self) {
     char* temp = (char*)malloc(new_len + 1);
     memcpy(temp, self->buffer + start, new_len);
     temp[new_len] = '\0';
-    return make_String_taking_ownership(temp);
+    return make_String_len(temp, new_len);
+}
+
+/* The first `nd` (nn bytes) in `hay` (hn bytes), or NULL — by length, so a
+   NUL in either is a byte like another (strstr stops at one; Windows has no
+   memmem). memchr finds each candidate first byte. */
+static const char* q_memfind(const char* hay, int64_t hn, const char* nd, int64_t nn) {
+    if (nn <= 0) return hay;
+    if (hn < nn) return NULL;
+    const char* end = hay + (hn - nn);          /* the last place it can start */
+    const char* p = hay;
+    while (p <= end) {
+        p = (const char*)memchr(p, (unsigned char)nd[0], (size_t)(end - p + 1));
+        if (!p) return NULL;
+        if (memcmp(p, nd, (size_t)nn) == 0) return p;
+        p++;
+    }
+    return NULL;
+}
+
+/* A new String of the `n` bytes at `p` (NULs kept). */
+static String* q_str_of(const char* p, int64_t n) {
+    char* buf = (char*)malloc((size_t)n + 1);
+    if (n > 0) memcpy(buf, p, (size_t)n);
+    buf[n] = '\0';
+    return make_String_len(buf, n);
 }
 
 /* Every `old` in `s` (n bytes) swapped for `rep` (rep_len bytes; NULL: taken
-   out). Linear: strstr jumps from one match to the next, the text between
-   them copied in one go. */
+   out). Linear: each match found from the last one's end, the text between
+   them copied in one go — by length, NULs in the text kept. */
 static String* string_replace_all(const char* s, int64_t n, const char* old,
                                   int64_t old_len, const char* rep, int64_t rep_len) {
     int64_t count = 0;
-    for (const char* p = s; (p = strstr(p, old)); p += old_len)
+    for (const char* p = s; (p = q_memfind(p, n - (p - s), old, old_len)); p += old_len)
         count++;
     if (count == 0)
-        return make_String(s);
+        return q_str_of(s, n);
     int64_t out_len = n + count * (rep_len - old_len);
     char* result = (char*)malloc(out_len + 1);
     char* dest = result;
     const char* src = s;
-    for (const char* hit; (hit = strstr(src, old)); src = hit + old_len) {
+    for (const char* hit; (hit = q_memfind(src, n - (src - s), old, old_len)); src = hit + old_len) {
         memcpy(dest, src, hit - src);
         dest += hit - src;
         if (rep_len > 0) {
@@ -1038,17 +1063,17 @@ static String* string_replace_all(const char* s, int64_t n, const char* old,
             dest += rep_len;
         }
     }
-    int64_t rest = (int64_t)strlen(src);
+    int64_t rest = n - (src - s);
     memcpy(dest, src, rest);
     dest[rest] = '\0';
-    return make_String_taking_ownership(result);
+    return make_String_len(result, out_len);
 }
 
 String* Core_String_String_replace(String* self, String* old_str, String* new_str) {
     if (!self || !self->buffer || !old_str || !new_str)
         return make_String("");
     if (old_str->length == 0)
-        return make_String(self->buffer);
+        return q_str_of(self->buffer, self->length);
     return string_replace_all(self->buffer, self->length, old_str->buffer, old_str->length,
                               new_str->buffer ? new_str->buffer : "", new_str->buffer ? new_str->length : 0);
 }
@@ -1057,7 +1082,7 @@ String* Core_String_String_remove(String* self, String* sub) {
     if (!self || !self->buffer || !sub || !sub->buffer)
         return make_String("");
     if (sub->length == 0)
-        return make_String(self->buffer);
+        return q_str_of(self->buffer, self->length);
     return string_replace_all(self->buffer, self->length, sub->buffer, sub->length, NULL, 0);
 }
 
@@ -1072,7 +1097,7 @@ String* Core_String_String_repeat(String* self, int64_t n) {
         ptr += self->length;
     }
     *ptr = '\0';
-    return make_String_taking_ownership(result);
+    return make_String_len(result, new_len);
 }
 
 String* Core_String_String_reverse(String* self) {
@@ -1089,7 +1114,7 @@ String* Core_String_String_reverse(String* self) {
         i += nb;
     }
     result[self->length] = '\0';
-    return make_String_taking_ownership(result);
+    return make_String_len(result, self->length);
 }
 
 int Core_String_String_startswith(String* self, String* prefix) {
@@ -1121,7 +1146,7 @@ String* Core_String_String_substring(String* self, int64_t start, int64_t end) {
     char* temp = (char*)malloc(new_len + 1);
     memcpy(temp, self->buffer + start, new_len);
     temp[new_len] = '\0';
-    return make_String_taking_ownership(temp);
+    return make_String_len(temp, new_len);           // (its length: a NUL inside doesn't end it)
 }
 
 List* Core_String_String_split(String* self, String* delim) {
@@ -1133,48 +1158,40 @@ List* Core_String_String_split(String* self, String* delim) {
         return empty;
     }
 
-    // Empty delimiter — split into individual characters
+    // Empty delimiter — split into individual bytes (as before)
     const char* sep = (delim && delim->length > 0) ? delim->buffer : NULL;
-    int sep_len = sep ? (int)strlen(sep) : 1;
+    int64_t sep_len = sep ? delim->length : 1;
+    const char* buf = self->buffer;
+    int64_t n = self->length;
 
-    // Count parts first
-    int count = 1;
+    // Count parts first (by length: a NUL in the text or the separator is a byte like another)
+    int64_t count = 1;
     if (sep) {
-        char* ptr = self->buffer;
-        while ((ptr = strstr(ptr, sep)) != NULL) {
+        for (const char* p = buf; (p = q_memfind(p, n - (p - buf), sep, sep_len)); p += sep_len)
             count++;
-            ptr += sep_len;
-        }
     } else {
-        count = self->length;
+        count = n;
     }
 
     List* list = (List*)quirk_alloc(QT_LIST, sizeof(List));
     list->size = 0;
     list->capacity = count;
-    list->data = (void**)GC_malloc(sizeof(void*) * count);   // pointers: scanned
+    list->data = (void**)GC_malloc(sizeof(void*) * (count > 0 ? count : 1));   // pointers: scanned
 
     if (!sep) {
-        // Split into chars
-        for (int i = 0; i < self->length; i++) {
-            char buf[2] = {self->buffer[i], '\0'};
-            list->data[list->size++] = make_String(buf);
-        }
+        for (int64_t i = 0; i < n; i++)
+            list->data[list->size++] = q_str_of(buf + i, 1);
         return list;
     }
 
-    char* src = self->buffer;
-    char* found;
-    while ((found = strstr(src, sep)) != NULL) {
-        int part_len = found - src;
-        char* part = (char*)malloc(part_len + 1);
-        strncpy(part, src, part_len);
-        part[part_len] = '\0';
-        list->data[list->size++] = make_String_taking_ownership(part);
+    const char* src = buf;
+    const char* found;
+    while ((found = q_memfind(src, n - (src - buf), sep, sep_len)) != NULL) {
+        list->data[list->size++] = q_str_of(src, found - src);
         src = found + sep_len;
     }
     // Remainder after last delimiter
-    list->data[list->size++] = make_String(src);
+    list->data[list->size++] = q_str_of(src, n - (src - buf));
     return list;
 }
 
@@ -1227,8 +1244,11 @@ static String* u8_pad(String* self, int64_t width, String* pad, char side) {
     const char* pc = (pad && pad->buffer && pad->length > 0) ? pad->buffer : " ";
     int pb = u8_bytes((unsigned char)pc[0]);
     int64_t clen = u8_len(self);
-    if (clen >= width)
-        return make_String(self->buffer);
+    if (clen >= width) {
+        char* copy = (char*)malloc((size_t)self->length + 1);
+        memcpy(copy, self->buffer, (size_t)self->length + 1);
+        return make_String_len(copy, self->length);
+    }
     int64_t total = width - clen;
     int64_t left = side == 'l' ? 0 : side == 'r' ? total : total / 2;
     int64_t right = total - left;
@@ -1238,7 +1258,7 @@ static String* u8_pad(String* self, int64_t width, String* pad, char side) {
     memcpy(w, self->buffer, self->length); w += self->length;
     for (int64_t k = 0; k < right; k++) { memcpy(w, pc, pb); w += pb; }
     *w = '\0';
-    return make_String_taking_ownership(result);
+    return make_String_len(result, w - result);
 }
 
 String* Core_String_String_zfill(String* self, int64_t width) {
@@ -1268,7 +1288,7 @@ static String* u8_strip(String* self, int left, int right) {
     char* temp = (char*)malloc((size_t)n + 1);
     memcpy(temp, self->buffer + start, (size_t)n);
     temp[n] = '\0';
-    return make_String_taking_ownership(temp);
+    return make_String_len(temp, n);
 }
 
 String* Core_String_String_lstrip(String* self) {
@@ -1422,39 +1442,28 @@ char* Core_String_float_to_str(double val) {
 List* Core_String_String_lines(String* self) {
     if (!self || !self->buffer)
         return NULL;
-    int count = 1;
-    char* ptr = self->buffer;
-    while (*ptr) {
-        if (*ptr == '\n')
+    // A line ends at \n, \r\n or a lone \r — by length (a NUL in a line kept).
+    const char* buf = self->buffer;
+    int64_t n = self->length;
+    int64_t count = 1;
+    for (int64_t i = 0; i < n; i++) {
+        if (buf[i] == '\n' || (buf[i] == '\r' && !(i + 1 < n && buf[i + 1] == '\n')))
             count++;
-        ptr++;
     }
     List* list = (List*)quirk_alloc(QT_LIST, sizeof(List));
     list->size = 0;
     list->capacity = count;
     list->data = (void**)GC_malloc(sizeof(void*) * count);   // pointers: scanned
-    char* start = self->buffer;
-    ptr = self->buffer;
-    while (*ptr) {
-        if (*ptr == '\n' || *ptr == '\r') {
-            int len = ptr - start;
-            char* line = (char*)malloc(len + 1);
-            strncpy(line, start, len);
-            line[len] = '\0';
-            list->data[list->size++] = make_String_taking_ownership(line);
-            if (*ptr == '\r' && *(ptr + 1) == '\n')
-                ptr++;
-            start = ptr + 1;
+    int64_t start = 0;
+    for (int64_t i = 0; i < n; i++) {
+        if (buf[i] == '\n' || buf[i] == '\r') {
+            list->data[list->size++] = q_str_of(buf + start, i - start);
+            if (buf[i] == '\r' && i + 1 < n && buf[i + 1] == '\n')
+                i++;
+            start = i + 1;
         }
-        ptr++;
     }
-    if (start <= ptr) {
-        int len = ptr - start;
-        char* line = (char*)malloc(len + 1);
-        strncpy(line, start, len);
-        line[len] = '\0';
-        list->data[list->size++] = make_String_taking_ownership(line);
-    }
+    list->data[list->size++] = q_str_of(buf + start, n - start);
     return list;
 }
 

@@ -1,0 +1,84 @@
+// A String may hold NUL bytes (a file read whole, a socket's data): the
+// methods that cut or rebuild it keep them — the new String's length is
+// the bytes it has, not up to its first NUL (before 7.125.0, substring of
+// an ELF program's text gave "\x7fELF\x02\x01\x01").
+use test
+
+define _nul() -> String {
+    return Bytes([0]).decode()
+}
+
+define test_substring_keeps_nul() -> void {
+    s := "ab" + _nul() + "cd"
+    test.assert_eq(s.length(), 5)
+    t := s.substring(0, 4)
+    test.assert_eq(t.length(), 4)
+    test.assert_eq(t.codes(), [97, 98, 0, 99])
+    test.assert_eq(s.substring(1, 5).codes(), [98, 0, 99, 100])
+    test.assert_eq(s[1:5].codes(), [98, 0, 99, 100])
+}
+
+define test_reshaping_methods_keep_nul() -> void {
+    s := "a" + _nul() + "b"
+    test.assert_eq((" " + s + " ").trim().codes(), [97, 0, 98])
+    test.assert_eq(("  " + s).lstrip().codes(), [97, 0, 98])
+    test.assert_eq((s + "  ").rstrip().codes(), [97, 0, 98])
+    test.assert_eq(s.repeat(2).length(), 6)
+    test.assert_eq(s.reverse().codes(), [98, 0, 97])
+    test.assert_eq(s.upper().codes(), [65, 0, 66])
+    test.assert_eq(s.lower().codes(), [97, 0, 98])
+    test.assert_eq(s.rjust(5, ".").codes(), [46, 46, 97, 0, 98])
+    test.assert_eq(s.ljust(2).codes(), [97, 0, 98])               // (already as wide: the same text)
+    test.assert_eq(s.encode(), "a%00b")
+    chars := []
+    for c in s { chars.append(c) }
+    test.assert_eq(chars.length(), 3)
+    test.assert_eq(String(chars[1]).length(), 1)
+}
+
+// Bytes of a file's text: every one, the NULs too.
+define test_bytes_after_substring() -> void {
+    s := Bytes([127, 69, 76, 70, 2, 1, 1, 0, 0, 7]).decode()
+    head := s.substring(0, 9)
+    test.assert_eq(head.bytes().length(), 9)
+    test.assert_true(head.bytes().contains(0))
+}
+
+// split, lines, replace: they look for their separator by length — a NUL
+// in the text is kept, and is a separator like another.
+define test_split_keeps_nul() -> void {
+    z := _nul()
+    parts := ("a" + z + "b,c" + z).split(",")
+    test.assert_eq(parts.length(), 2)
+    test.assert_eq(String(parts[0]).codes(), [97, 0, 98])
+    test.assert_eq(String(parts[1]).codes(), [99, 0])
+    test.assert_eq(("x" + z + "y" + z + "z").split(z), ["x", "y", "z"])
+    bytes := ("a" + z + "b").split("")
+    test.assert_eq(bytes.length(), 3)
+    test.assert_eq(String(bytes[1]).codes(), [0])
+    test.assert_eq("a,,b".split(","), ["a", "", "b"])
+    test.assert_eq("".split(","), [""])
+}
+
+define test_lines_keeps_nul() -> void {
+    z := _nul()
+    got := (Bytes([127]).decode() + "ELF" + z + z + "\nnext\r\nlast").lines()
+    test.assert_eq(got.length(), 3)
+    test.assert_eq(String(got[0]).length(), 6)
+    test.assert_eq(got[1], "next")
+    test.assert_eq(got[2], "last")
+    // A lone \r ends a line too (and is counted: the list has room for it).
+    test.assert_eq("a\rb\rc\rd\re".lines(), ["a", "b", "c", "d", "e"])
+    test.assert_eq("a\n".lines(), ["a", ""])
+}
+
+define test_replace_keeps_nul() -> void {
+    z := _nul()
+    s := "a" + z + "b" + z + "c"
+    test.assert_eq(s.replace(z, "-"), "a-b-c")
+    test.assert_eq(s.replace("b", "BB").codes(), [97, 0, 66, 66, 0, 99])
+    test.assert_eq(s.replace("q", "x").codes(), [97, 0, 98, 0, 99])
+    test.assert_eq(s.remove(z), "abc")
+    test.assert_eq("aaa".replace("a", "bb"), "bbbbbb")
+    test.assert_eq("abcabc".replace("bc", ""), "aa")
+}

@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.126.0] — 2026-12-11 — ui 1.43.0: a safety net
+
+- ui 1.43.0: `app.on_error = fn(e, what) { ... }`. An exception thrown by
+  an event handler, a timer, an animation, `on_frame` or drawing used to
+  end `app.run()` (and the program). With `on_error` set it is passed to it
+  with what was running (`"a mouse_down"`, `"a timer"`, `"drawing"`…) and
+  the app goes on; the same error repeating is reported once in 3 seconds.
+  Without `on_error` it is thrown as before.
+
 ## [7.125.0] — 2026-12-11 — strings keep their NUL bytes
 
 - Fixed: a String holding a NUL byte (a file read whole, a socket's data)

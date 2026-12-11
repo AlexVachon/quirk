@@ -219,7 +219,8 @@ STDLIB_TAG_sqlite ?= v1.1.0
 # ui v1.39.0: theme files carry a code editor's colours (Theme.editor) (v7.121.0).
 # ui v1.40.0: the widget inspector (app.inspect, QUIRK_UI_INSPECT=1 + F12) (v7.122.0).
 # ui v1.41.0: a gear icon ("gear") (v7.123.0).
-STDLIB_TAG_ui ?= v1.41.0
+# ui v1.42.0: QUIRK_UI_FRAMES — slow frames logged (v7.124.0).
+STDLIB_TAG_ui ?= v1.42.0
 # io v1.1.0: File.read_some / set_binary (a program talking over stdin: a language server), v7.80.0.
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls

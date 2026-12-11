@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.124.0] — 2026-12-11 — ui 1.42.0: slow frames logged
+
+- ui 1.42.0: run a ui app with `QUIRK_UI_FRAMES=1` and each slow frame
+  prints where its time went — events, timers, layout, draw, present
+  (`QUIRK_UI_FRAMES=<file>`: the lines added to that file, for a Windows
+  app with no console).
+- The IDE types faster: the editor (0.30.2, with syntax 0.5.0) redoes only
+  the line typed into — its colours and its minimap runs — not every line
+  below it; a frame after a key in a 650-line file draws in about 7 ms
+  instead of 30.
+
 ## [7.123.0] — 2026-12-11 — ui 1.41.0: a gear icon
 
 - ui 1.41.0: a drawn `"gear"` icon (settings).

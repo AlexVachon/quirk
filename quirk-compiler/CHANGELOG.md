@@ -5,6 +5,13 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.123.0] — 2026-12-11 — ui 1.41.0: a gear icon
+
+- ui 1.41.0: a drawn `"gear"` icon (settings).
+- The IDE: Manage — a gear at the foot of the activity bar opens a menu of
+  Command Palette, Settings, Extensions, Keyboard Shortcuts, Themes and
+  Check for Updates (each with its shortcut).
+
 ## [7.122.0] — 2026-12-10 — ui 1.40.0: the widget inspector
 
 - **The widget inspector** (ui 1.40.0): `app.inspect()` — or F12 in any ui

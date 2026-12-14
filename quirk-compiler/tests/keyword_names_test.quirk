@@ -1,0 +1,40 @@
+// A keyword declared as a name — a parameter's, a lambda's, a variable's —
+// is said where it's declared: "'extend' is a keyword: it can't be a
+// parameter's name". It was accepted, then `if extend {` failed later as
+// "Unexpected token: extend". `type` and `from` stay usable as names
+// (`note(type="success")`); an extern's parameters aren't checked.
+use test
+use fs
+use process
+use sys
+
+define _check(code: String) -> String {
+    dir := fs.temp_dir(prefix="qk-kw-")
+    fs.write_text(fs.join(dir, "m.qk"), code)
+    r := process.run([sys.executable(), "--check", "m.qk"], cwd=dir, merge_stderr=true)
+    fs.remove_tree(dir)
+    return r.stdout
+}
+
+define test_a_keyword_parameter_is_said_where_declared() -> void {
+    out := _check("define f(x: Int, extend: Bool = false) -> Int {\n    if extend { return 1 }\n    return x\n}\n")
+    test.assert_true(out.contains("'extend' is a keyword: it can't be a parameter's name (rename it: 'extend_', say)"), out)
+    test.assert_true(out.contains("m.qk:1:"), out)                     // (at the parameter, line 1)
+    test.assert_false(out.contains("Unexpected token"), out)
+}
+
+define test_a_keyword_lambda_parameter_and_variable() -> void {
+    out := _check("define main() -> void {\n    g := fn(match) { return 1 }\n}\n")
+    test.assert_true(out.contains("'match' is a keyword: it can't be a parameter's name"), out)
+    out2 := _check("define main() -> void {\n    while := 3\n    print(while)\n}\n")
+    test.assert_true(out2.contains("'while' is a keyword: it can't be a variable's name"), out2)
+    test.assert_true(out2.contains("m.qk:2:"), out2)
+}
+
+define test_names_that_work_stay_allowed() -> void {
+    out := _check("define note(m: String, type: String = \"info\") -> String {\n    return type + m\n}\n" +
+                  "extern define strlen(in: String) -> Int\n" +
+                  "define main() -> void {\n    from := 1\n    print(note(\"x\", type=\"t\"), from)\n}\n")
+    test.assert_false(out.contains("keyword"), out)
+    test.assert_false(out.contains("ERROR"), out)
+}

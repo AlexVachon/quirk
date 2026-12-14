@@ -5,6 +5,21 @@
 #include "parser.hpp"
 #include "ErrorCodes.hpp"
 #include "../PackageManager.hpp"
+#include <cctype>
+
+// A keyword where a name is declared (a parameter, a lambda's): said
+// there, not later where it's used as an "Unexpected token" (`define
+// f(extend: Bool)` was accepted, then `if extend {` failed). `type` and
+// `from` are names there too: they work.
+static bool keywordAsName(const Token& t) {
+    if (t.type == TokenType::IDENTIFIER || t.type == TokenType::TYPE_KW || t.type == TokenType::FROM) return false;
+    return !t.value.empty() && (isalpha((unsigned char)t.value[0]) || t.value[0] == '_');
+}
+
+static std::string keywordAsNameMessage(const Token& t, const char* what) {
+    return "'" + t.value + "' is a keyword: it can't be " + what + " name (rename it: '" + t.value + "_', say)";
+}
+
 
 // A word that can name an argument: an identifier, or a keyword used as
 // one (`notify(msg, type="success")` — parameters may be named `type`,
@@ -657,6 +672,10 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
                 advance();
                 p.isVariadic = true;
             }
+            if (keywordAsName(peek())) {
+                Token kw = advance();
+                reportError(keywordAsNameMessage(kw, "a parameter's"), kw);
+            }
             p.name = advance().value;
             if (match(TokenType::COLON))
                 p.type = advance().value;
@@ -703,6 +722,8 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
         }
         left = std::move(lambda);
     } else {
+        if (keywordAsName(t) && peek().type == TokenType::ASSIGN_INIT)            // (`extend := 1`)
+            reportError(keywordAsNameMessage(t, "a variable's"), t);
         reportError("Unexpected token: " + t.value, t);
     }
 
@@ -901,6 +922,11 @@ std::unique_ptr<Node> Parser::parseStatement() {
     while (peek().type == TokenType::SEMICOLON) advance();
     int stmtLine = peek().line;
     int stmtCol  = peek().col;
+    // (`while := 3`: a keyword declared as a variable — said so, not "Unexpected token: :=")
+    if (keywordAsName(peek()) && pos + 1 < (int)tokens.size() && tokens[pos + 1].type == TokenType::ASSIGN_INIT) {
+        Token kw = advance();                                   // (past it: the error recovery goes on from there)
+        reportError(keywordAsNameMessage(kw, "a variable's"), kw);
+    }
     auto stmt = parseStatementImpl();
     if (stmt && stmt->line == 0) {
         stmt->line = stmtLine;
@@ -1746,6 +1772,10 @@ std::unique_ptr<FunctionNode> Parser::parseFunction(bool allowAbstract,
             param.isRef = true;
         }
 
+        if (!isExtern && keywordAsName(peek())) {                  // (an extern's parameters: never used, not checked)
+            Token kw = advance();
+            reportError(keywordAsNameMessage(kw, "a parameter's"), kw);
+        }
         param.name = advance().value;
 
         if (peek().type == TokenType::COLON) {

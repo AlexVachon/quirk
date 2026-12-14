@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.128.0] — 2026-12-14 — a keyword as a name, said where it's declared; ui 1.45.0
+
+- A keyword used as a parameter's name (`define f(extend: Bool)`, `fn(match)`)
+  or a variable's (`while := 3`) is an error where it's declared: "'extend'
+  is a keyword: it can't be a parameter's name (rename it: 'extend_',
+  say)". It was accepted, then the first use failed far from it with
+  "Unexpected token: extend". `type` and `from` stay usable as names
+  (`note(type="success")`); an `extern`'s parameters aren't checked.
+- ui 1.45.0: `app.on_focus = fn(focused) { ... }` — told when the window
+  gains or loses the keyboard focus (the user came back: something to
+  refresh).
+
 ## [7.127.0] — 2026-12-14 — window 1.18.0, ui 1.44.0: what draws the window
 
 - window 1.18.0: `w.erase(x, y, width, height)` makes part of a canvas

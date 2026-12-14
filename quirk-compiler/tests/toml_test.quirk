@@ -1,0 +1,51 @@
+// toml: dotted section headers are tables inside tables (before 7.130.0,
+// `[server.options]` came back as a top-level "server.options" key).
+use test
+use toml
+
+define test_sections() -> void {
+    m := toml.parse("name = \"x\"\n[deps]\nfoo = \"1.0\"\n")
+    test.assert_eq(m["name"], "x")
+    d: Map = m["deps"]
+    test.assert_eq(d["foo"], "1.0")
+}
+
+define test_nested_sections() -> void {
+    m := toml.parse("[server]\ncommand = [\"a\"]\n[server.options]\nprovideFormatter = true\n" +
+                    "[server.options.limits]\nmax = 5\n[ other . \"dotted.name\" ]\nk = 1\n")
+    s: Map = m["server"]
+    test.assert_eq(s["command"], ["a"])
+    o: Map = s["options"]
+    test.assert_eq(o["provideFormatter"], true)
+    l: Map = o["limits"]
+    test.assert_eq(l["max"], 5)
+    test.assert_false(m.has("server.options"))
+    other: Map = m["other"]
+    dn: Map = other["dotted.name"]
+    test.assert_eq(dn["k"], 1)
+}
+
+define test_parent_made_when_missing() -> void {
+    m := toml.parse("[a.b]\nx = 1\n")
+    a: Map = m["a"]
+    b: Map = a["b"]
+    test.assert_eq(b["x"], 1)
+}
+
+define test_arrays_of_tables() -> void {
+    m := toml.parse("[[package]]\nname = \"p\"\n[package.deps]\nq = \"1\"\n[[package]]\nname = \"r\"\n[[package.files]]\npath = \"f\"\n")
+    ps: List = m["package"]
+    test.assert_eq(ps.length(), 2)
+    p0: Map = ps[0]
+    d: Map = p0["deps"]
+    test.assert_eq(d["q"], "1")
+    p1: Map = ps[1]
+    fs: List = p1["files"]
+    f: Map = fs[0]
+    test.assert_eq(f["path"], "f")
+}
+
+define test_bad_headers() -> void {
+    test.assert_throws(fn() { toml.parse("[a..b]\n") })
+    test.assert_throws(fn() { toml.parse("a = 1\n[a.b]\n") })
+}

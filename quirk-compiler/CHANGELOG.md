@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.130.0] — 2026-12-14 — toml: nested section headers
+
+- Fixed: `toml.parse` read a dotted header (`[server.options]`) as one
+  top-level key, "server.options". Now it is a table inside `server`
+  (made when it isn't there yet; `[[a.b]]` too, and a part that is an
+  array of tables means its last entry). A quoted part keeps its dots
+  (`[a."b.c"]`). An empty part, or a part that isn't a table, is an
+  error with the line number. (toml v1.1.0, pinned in the Makefile.)
+
 ## [7.129.0] — 2026-12-14 — format and interpolation keep NUL bytes
 
 - Fixed: `format`, `format_map` and string interpolation (`"<${v}>"`) cut

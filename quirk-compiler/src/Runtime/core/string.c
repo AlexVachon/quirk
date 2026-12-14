@@ -54,16 +54,24 @@ extern String* quirk_opaque_to_string(void* val);
 // ==========================================
 
 // --- Helper: Dynamic Buffer Appender ---
-static void buffer_append(char** buf, int* cap, int* len, const char* str) {
-    if (!str)
+// `n` bytes of `str` added (a NUL among them kept: format's text and a
+// String argument go by their length); the buffer stays NUL-terminated.
+static void buffer_append_len(char** buf, int* cap, int* len, const char* str, int n) {
+    if (!str || n <= 0)
         return;
-    int str_len = strlen(str);
-    while (*len + str_len >= *cap) {
+    while (*len + n >= *cap) {
         *cap *= 2;
         *buf = (char*)realloc(*buf, *cap);
     }
-    strcpy(*buf + *len, str);
-    *len += str_len;
+    memcpy(*buf + *len, str, n);
+    *len += n;
+    (*buf)[*len] = '\0';
+}
+
+static void buffer_append(char** buf, int* cap, int* len, const char* str) {
+    if (!str)
+        return;
+    buffer_append_len(buf, cap, len, str, (int)strlen(str));
 }
 
 // Remove quirk_ensure_string — no longer needed with Any* boxing
@@ -370,6 +378,8 @@ static void append_formatted(char** buf,
             if (center) utf8_center(output_buffer, sizeof(output_buffer), cstr, extract_width(translated));
             else utf8_fix_width(output_buffer, sizeof(output_buffer), translated);
             buffer_append(buf, cap, len, output_buffer);
+        } else if (s && s->buffer) {
+            buffer_append_len(buf, cap, len, s->buffer, (int)s->length);    // (by its length: a NUL kept)
         } else {
             buffer_append(buf, cap, len, cstr);
         }
@@ -441,6 +451,8 @@ static void append_formatted(char** buf,
                 if (center) utf8_center(output_buffer, sizeof(output_buffer), cstr, extract_width(translated));
                 else utf8_fix_width(output_buffer, sizeof(output_buffer), translated);
                 buffer_append(buf, cap, len, output_buffer);
+            } else if (s && s->buffer) {
+                buffer_append_len(buf, cap, len, s->buffer, (int)s->length);
             } else {
                 buffer_append(buf, cap, len, cstr);
             }
@@ -1500,59 +1512,89 @@ int64_t Core_String_String_distance(String* self, String* other) {
     return result;
 }
 
+// A `{...}` at buf[at] (`n`: the text's length): where its `}` is (-1: none),
+// its spec after a `%` copied into `spec` (NULL: none), and where its key
+// ends (format_map's name: before the `%` or the `}`).
+static int64_t format_field(const char* buf, int64_t n, int64_t at, char* spec, char** fmt_spec, int64_t* key_end) {
+    const char* close_ptr = memchr(buf + at, '}', (size_t)(n - at));
+    if (!close_ptr) return -1;
+    int64_t close = close_ptr - buf;
+    *fmt_spec = NULL;
+    *key_end = close;
+    const char* sep_ptr = memchr(buf + at, '%', (size_t)(close - at));
+    if (sep_ptr) {
+        *key_end = sep_ptr - buf;
+        const char* spec_start = sep_ptr + 1;
+        while (spec_start < buf + close && *spec_start == ' ')
+            spec_start++;
+        int spec_len = (int)(buf + close - spec_start);
+        if (spec_len < 15 && spec_len > 0) {
+            memcpy(spec, spec_start, spec_len);
+            spec[spec_len] = '\0';
+            *fmt_spec = spec;
+        }
+    }
+    return close;
+}
+
+// The text up to the next `{` or `}` added in one piece (from `i`); where it stopped.
+static int64_t format_plain_run(char** res, int* cap, int* len, const char* buf, int64_t n, int64_t i) {
+    int64_t j = i;
+    while (j < n && buf[j] != '{' && buf[j] != '}') j++;
+    buffer_append_len(res, cap, len, buf + i, (int)(j - i));
+    return j;
+}
+
+// format / format_map go by the text's length (7.129.0): a NUL in it, or
+// in a String put in it, is kept — they were cut at the first one.
 String* Core_String_String_format_map(String* self, List* keys, List* values) {
     if (!self || !self->buffer)
         return make_String("");
-    int cap = 2048;
+    const char* buf = self->buffer;
+    int64_t n = self->length;
+    int cap = (int)n + 64;
     int len = 0;
     char* res = (char*)malloc(cap);
     res[0] = '\0';
-    char* ptr = self->buffer;
-    while (*ptr) {
-        if (*ptr == '{') {
-            if (*(ptr + 1) == '{') {
-                buffer_append(&res, &cap, &len, "{");
-                ptr += 2;
+    int64_t i = 0;
+    while (i < n) {
+        if (buf[i] == '{') {
+            if (i + 1 < n && buf[i + 1] == '{') {
+                buffer_append_len(&res, &cap, &len, "{", 1);
+                i += 2;
                 continue;
             }
-            char* close_ptr = strchr(ptr, '}');
-            if (close_ptr) {
-                char* sep_ptr = strchr(ptr, '%');
-                char* fmt_spec = NULL;
-                char spec_buffer[16];
-                char* key_end = close_ptr;
-                if (sep_ptr && sep_ptr < close_ptr) {
-                    key_end = sep_ptr;
-                    char* spec_start = sep_ptr + 1;
-                    while (*spec_start == ' ')
-                        spec_start++;
-                    int spec_len = close_ptr - spec_start;
-                    if (spec_len < 15 && spec_len > 0) {
-                        strncpy(spec_buffer, spec_start, spec_len);
-                        spec_buffer[spec_len] = '\0';
-                        fmt_spec = spec_buffer;
-                    }
-                }
-                int key_len = key_end - (ptr + 1);
-                while (key_len > 0 && ptr[1 + key_len - 1] == ' ')
+            char spec_buffer[16];
+            char* fmt_spec = NULL;
+            int64_t key_end = 0;
+            int64_t close = format_field(buf, n, i, spec_buffer, &fmt_spec, &key_end);
+            if (close >= 0) {
+                int key_len = (int)(key_end - (i + 1));
+                while (key_len > 0 && buf[i + key_len] == ' ')
                     key_len--;
                 char* key_name = (char*)malloc(key_len + 1);
-                strncpy(key_name, ptr + 1, key_len);
+                memcpy(key_name, buf + i + 1, key_len);
                 key_name[key_len] = '\0';
                 int idx = find_key_index(keys, key_name);
-                if (idx != -1 && idx < values->size) {
+                if (idx != -1 && values && idx < values->size) {
                     append_formatted(&res, &cap, &len, values->data[idx], fmt_spec);
                 }
                 free(key_name);
-                ptr = close_ptr + 1;
+                i = close + 1;
                 continue;
             }
+            buffer_append_len(&res, &cap, &len, "{", 1);
+            i++;
+            continue;
         }
-        char c[2] = {*ptr, '\0'};
-        buffer_append(&res, &cap, &len, c);
-        ptr++;
+        if (buf[i] == '}') {
+            buffer_append_len(&res, &cap, &len, "}", 1);
+            i++;
+            continue;
+        }
+        i = format_plain_run(&res, &cap, &len, buf, n, i);
     }
-    return make_String_taking_ownership(res);
+    return make_String_len(res, len);
 }
 
 String* Core_String_String_format_list(String* self, List* args) {
@@ -1561,59 +1603,51 @@ String* Core_String_String_format_list(String* self, List* args) {
     // Sized for the template plus a typical argument each; it grows when
     // needed. (A flat 2 KB start, kept by the result, made 300k short
     // interpolated strings hold ~600 MB.)
-    int cap = (int)self->length + 24 * (int)(args ? args->size : 0) + 16;
+    const char* buf = self->buffer;
+    int64_t n = self->length;
+    int cap = (int)n + 24 * (int)(args ? args->size : 0) + 16;
     int len = 0;
     char* res = (char*)malloc(cap);
     res[0] = '\0';
     int arg_idx = 0;
-    char* ptr = self->buffer;
-    while (*ptr) {
-        if (*ptr == '{') {
-            if (*(ptr + 1) == '{') {
-                buffer_append(&res, &cap, &len, "{");
-                ptr += 2;
+    int64_t i = 0;
+    while (i < n) {
+        if (buf[i] == '{') {
+            if (i + 1 < n && buf[i + 1] == '{') {
+                buffer_append_len(&res, &cap, &len, "{", 1);
+                i += 2;
                 continue;
             }
-            char* close_ptr = strchr(ptr, '}');
-            if (close_ptr) {
-                char* sep_ptr = strchr(ptr, '%');
-                char* fmt_spec = NULL;
-                char spec_buffer[16];
-                if (sep_ptr && sep_ptr < close_ptr) {
-                    char* spec_start = sep_ptr + 1;
-                    while (*spec_start == ' ')
-                        spec_start++;
-                    int spec_len = close_ptr - spec_start;
-                    if (spec_len < 15 && spec_len > 0) {
-                        strncpy(spec_buffer, spec_start, spec_len);
-                        spec_buffer[spec_len] = '\0';
-                        fmt_spec = spec_buffer;
-                    }
+            char spec_buffer[16];
+            char* fmt_spec = NULL;
+            int64_t key_end = 0;
+            int64_t close = format_field(buf, n, i, spec_buffer, &fmt_spec, &key_end);
+            if (close >= 0) {
+                if (args && arg_idx < args->size) {
+                    append_formatted(&res, &cap, &len, args->data[arg_idx++], fmt_spec);
                 }
-                if (arg_idx < args->size) {
-                    append_formatted(&res, &cap, &len, args->data[arg_idx++],
-                                     fmt_spec);
-                }
-                ptr = close_ptr + 1;
+                i = close + 1;
                 continue;
             }
-        }
-        if (*ptr == '}' && *(ptr + 1) == '}') {
-            buffer_append(&res, &cap, &len, "}");
-            ptr += 2;
+            buffer_append_len(&res, &cap, &len, "{", 1);
+            i++;
             continue;
         }
-        char c[2] = {*ptr, '\0'};
-        buffer_append(&res, &cap, &len, c);
-        ptr++;
+        if (buf[i] == '}') {
+            i += (i + 1 < n && buf[i + 1] == '}') ? 2 : 1;          // (`}}`: one; a lone `}` as before)
+            buffer_append_len(&res, &cap, &len, "}", 1);
+            continue;
+        }
+        i = format_plain_run(&res, &cap, &len, buf, n, i);
     }
     // Keep only what's used: the String holds this buffer for its lifetime.
     if (cap > len + 1 + 32) {
         char* exact = (char*)malloc(len + 1);
         memcpy(exact, res, len + 1);
+        free(res);
         res = exact;
     }
-    return make_String_taking_ownership(res);
+    return make_String_len(res, len);
 }
 
 String* Core_String_String_format(String* self, List* args) {

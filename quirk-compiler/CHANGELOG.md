@@ -5,6 +5,14 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.129.0] — 2026-12-14 — format and interpolation keep NUL bytes
+
+- Fixed: `format`, `format_map` and string interpolation (`"<${v}>"`) cut
+  their result at the first NUL byte — in the text, or in a String put in
+  it. They go by length now, like the rest since 7.125.0. Text between
+  fields is copied in one piece (not a byte at a time). `{{` / `}}`,
+  `{%5d}` specs, missing arguments and stray braces work as before.
+
 ## [7.128.0] — 2026-12-14 — a keyword as a name, said where it's declared; ui 1.45.0
 
 - A keyword used as a parameter's name (`define f(extend: Bool)`, `fn(match)`)

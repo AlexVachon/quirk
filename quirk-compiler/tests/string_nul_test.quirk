@@ -82,3 +82,22 @@ define test_replace_keeps_nul() -> void {
     test.assert_eq("aaa".replace("a", "bb"), "bbbbbb")
     test.assert_eq("abcabc".replace("bc", ""), "aa")
 }
+
+// 7.129.0: format, format_map and interpolation go by length — a NUL in
+// the text or in a String put in it is kept (they were cut at the first).
+define test_format_keeps_nul() -> void {
+    z := _nul()
+    v := "x" + z + "y"
+    test.assert_eq("[{}]".format(v).codes(), [91, 120, 0, 121, 93])
+    test.assert_eq(("a" + z + "{}b").format(1).codes(), [97, 0, 49, 98])
+    test.assert_eq("<${v}>".codes(), [60, 120, 0, 121, 62])
+    test.assert_eq(("{k}" + z + "!").format_map(["k"], [v]).codes(), [120, 0, 121, 0, 33])
+    // As before: {{ }}, a spec, more fields than arguments, a lone brace.
+    test.assert_eq("{{{}}}".format(5), "{5}")
+    test.assert_eq("{%5d}|".format(42), "   42|")
+    test.assert_eq("{} {}".format("a"), "a ")
+    test.assert_eq("a } b { c".format(), "a } b { c")
+    test.assert_eq("{name }={n%03d}".format_map(["name", "n"], ["x", 7]), "x=007")
+    test.assert_eq("a}}b{{c".format_map(["x"], [1]), "a}}b{c")                 // (format_map: only {{ is one)
+    test.assert_eq("${1 + 2} and ${v.length()}", "3 and 3")
+}

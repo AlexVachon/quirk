@@ -130,6 +130,7 @@ static struct {
     void (*SetWindowTitle)(void*, const char*);
     void (*GetWindowSize)(void*, int*, int*);
     void* (*CreateRenderer)(void*, int, uint32_t);
+    int (*GetRendererInfo)(void*, void*);
     void (*DestroyRenderer)(void*);
     int (*GetRendererOutputSize)(void*, int*, int*);
     int (*SetRenderDrawColor)(void*, uint8_t, uint8_t, uint8_t, uint8_t);
@@ -242,7 +243,7 @@ static int qsdl_load(void) {
     QLOAD(CreateWindow, "SDL_CreateWindow")       QLOAD(DestroyWindow, "SDL_DestroyWindow")
     QLOAD(GetWindowID, "SDL_GetWindowID")         QLOAD(SetWindowTitle, "SDL_SetWindowTitle")
     QLOAD(GetWindowSize, "SDL_GetWindowSize")
-    QLOAD(CreateRenderer, "SDL_CreateRenderer")   QLOAD(DestroyRenderer, "SDL_DestroyRenderer")
+    QLOAD(GetRendererInfo, "SDL_GetRendererInfo") QLOAD(CreateRenderer, "SDL_CreateRenderer")   QLOAD(DestroyRenderer, "SDL_DestroyRenderer")
     QLOAD(GetRendererOutputSize, "SDL_GetRendererOutputSize")
     QLOAD(SetRenderDrawColor, "SDL_SetRenderDrawColor")
     QLOAD(SetRenderDrawBlendMode, "SDL_SetRenderDrawBlendMode")
@@ -744,6 +745,17 @@ void Window_rect_raw(int64_t h, int64_t x, int64_t y, int64_t rw, int64_t rh, in
     if (fill) qsdl.RenderFillRect(w->ren, &r); else qsdl.RenderDrawRect(w->ren, &r);
 }
 
+// A rectangle made transparent again (a canvas's: its pixels replaced, not
+// blended — a fill with no alpha would leave them as they were).
+void Window_erase_raw(int64_t h, int64_t x, int64_t y, int64_t rw, int64_t rh) {
+    QWin* w = qwin_draw(h, 0);
+    if (!w) return;
+    QSdlRect r = { (int)x, (int)y, (int)rw, (int)rh };
+    qsdl.SetRenderDrawBlendMode(w->ren, 0);           // (SDL_BLENDMODE_NONE)
+    qsdl.RenderFillRect(w->ren, &r);
+    qsdl.SetRenderDrawBlendMode(w->ren, QSDL_BLENDMODE_BLEND);
+}
+
 void Window_line_raw(int64_t h, int64_t x1, int64_t y1, int64_t x2, int64_t y2, int64_t color) {
     QWin* w = qwin_draw(h, color);
     if (w) qsdl.RenderDrawLine(w->ren, (int)x1, (int)y1, (int)x2, (int)y2);
@@ -1155,6 +1167,21 @@ void Window_set_clipboard_raw(String* text) {
     char* copy = (char*)malloc(n + 1);
     if (copy) { memcpy(copy, t, n + 1); qwin_clipboard = copy; }
     if (qsdl.loaded == 1 && qsdl.inited && !qwin_headless) qsdl.SetClipboardText(t);
+}
+
+// The renderer drawing window `h`: SDL's name for it ("direct3d11",
+// "opengl", "metal", "software"...), " (software)" added when it isn't
+// accelerated. "" if there's no such window.
+String* Window_renderer_raw(int64_t h) {
+    QWin* w = qwin_get(h);
+    if (!w || !qsdl.GetRendererInfo) return make_String("");
+    struct { const char* name; uint32_t flags; uint32_t n; uint32_t formats[16]; int mw, mh; } info;
+    memset(&info, 0, sizeof info);
+    if (qsdl.GetRendererInfo(w->ren, &info) != 0 || !info.name) return make_String("");
+    char buf[96];
+    int soft = !(info.flags & 2) && strcmp(info.name, "software") != 0;            // (not SDL_RENDERER_ACCELERATED)
+    snprintf(buf, sizeof buf, "%s%s", info.name, soft ? " (software)" : "");
+    return make_String(buf);
 }
 
 String* Window_clipboard_raw() {

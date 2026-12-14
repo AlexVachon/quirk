@@ -5,6 +5,20 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.127.0] — 2026-12-14 — window 1.18.0, ui 1.44.0: what draws the window
+
+- window 1.18.0: `w.erase(x, y, width, height)` makes part of a canvas
+  transparent again (its pixels replaced, not blended: drawing a
+  transparent colour changed nothing), to draw part of a canvas again
+  without clearing all of it — the IDE's minimap redraws one line's strip
+  on a keystroke instead of the whole map. `w.renderer()` names SDL's
+  renderer ("direct3d11", "opengl", "metal", "software"…; " (software)"
+  added when no GPU one could be made).
+- ui 1.44.0: the `QUIRK_UI_FRAMES` log's first line says what draws the
+  window — `ui frames: renderer direct3d11 · scale 1.5 · 2880x1700
+  pixels` — so a slow machine's log says whether it fell back to software
+  rendering.
+
 ## [7.126.0] — 2026-12-11 — ui 1.43.0: a safety net
 
 - ui 1.43.0: `app.on_error = fn(e, what) { ... }`. An exception thrown by

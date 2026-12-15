@@ -198,8 +198,8 @@ STDLIB_TAG_crypto ?= v1.1.0
 STDLIB_TAG_regex ?= v1.0.1
 # sqlite v1.0.0 is the initial release (runtime Sqlite_*, SQLite 3.54.1 built in, v7.50.0).
 STDLIB_TAG_sqlite ?= v1.1.0
-# toml v1.1.0: nested section headers, [a.b] a table inside a (v7.130.0).
-STDLIB_TAG_toml ?= v1.1.0
+# toml v1.2.0: inline tables ({ a = 1 }) and quoted keys (v7.133.0).
+STDLIB_TAG_toml ?= v1.2.0
 # ui v1.0.0 is the initial release (pure Quirk on window; compiler v7.21.0).
 # ui v1.1.0: selection + clipboard in text fields, TextArea, ScrollView,
 # Dropdown, tooltips (needs window v1.2.0, compiler v7.26.0).

@@ -49,3 +49,14 @@ define test_bad_headers() -> void {
     test.assert_throws(fn() { toml.parse("[a..b]\n") })
     test.assert_throws(fn() { toml.parse("a = 1\n[a.b]\n") })
 }
+
+// toml 1.2.0 (7.133.0): inline tables and quoted keys.
+define test_inline_tables() -> void {
+    m := toml.parse("[environment]\nenv = { QUIRK_HOME = \"{env}\", n = { a = [1, 2] } }\n\"b c\" = 1\n")
+    e: Map = m["environment"]
+    env: Map = e["env"]
+    test.assert_eq(env["QUIRK_HOME"], "{env}")
+    n: Map = env["n"]
+    test.assert_eq(n["a"], [1, 2])
+    test.assert_eq(e["b c"], 1)
+}

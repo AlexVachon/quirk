@@ -14,8 +14,8 @@ the caller can detect trailing junk.
 
 ### `struct KvResult`
 
-Key + value extracted from a `key = value` line. Bare-key syntax only
-for now (no quoted keys).
+Key + value extracted from a `key = value` line: a bare key, or a
+quoted one ("b c" = 1).
 
 
 ### Module-level functions
@@ -50,15 +50,30 @@ True if `c` (a length-1 String) is an ASCII digit '0'..'9'. String
 comparisons (`<=`, `>=`) are defined on the stdlib String type, so
 this is a single comparison-pair on the host runtime.
 
+#### `define _split_top(inner: String) -> List`
+
+`inner` (an array's or inline table's inside) split at its top-level
+commas: not inside a string, [ ] or { }.
+
 #### `define _parse_value(raw: String) -> Any`
 
 Parse a single value (right-hand side of `key = ...`). Handles
-strings, integers, booleans, and one-line arrays.
+strings, integers, booleans, one-line arrays and inline tables.
+
+#### `define _header_path(name: String, line_no: Int) -> List`
+
+The parts of a header's name: `server.options` -> ["server", "options"]
+(each trimmed, quotes taken off: `a."b.c"` -> ["a", "b.c"]).
+
+#### `define _parent_table(root: Map, parts: List, line_no: Int) -> Map`
+
+The table a header's parents name, from `root`: each part a table in the
+one before (made when it's not there), or an array of tables' last entry.
 
 #### `define parse(text: String) -> Map`
 
 Parse a complete TOML document into a Map. Sections become nested
-Maps; `[[name]]` headers accumulate Lists of Maps under `name` in
+Maps (`[a.b]`: `b` inside `a`); `[[name]]` headers accumulate Lists of Maps under `name` in
 the root.
 
 Errors raise ValueError annotated with the offending line number.

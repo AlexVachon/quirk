@@ -5,6 +5,13 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.133.0] — 2026-12-15 — toml: inline tables
+
+- toml 1.2.0: inline tables — `env = { QUIRK_HOME = "/h", n = { a = [1] } }`
+  is a Map (nested, and inside arrays: `[{ x = 1 }, { x = 2 }]`; one line,
+  a key twice is an error) — and quoted keys (`"b c" = 1`, in inline
+  tables too). A `{` value was "unrecognised value" before.
+
 ## [7.132.0] — 2026-12-15 — Unicode escapes in strings
 
 - `\uXXXX` (Python, JSON, JS), `\u{X...}` (1 to 6 hex digits: JS, Rust)

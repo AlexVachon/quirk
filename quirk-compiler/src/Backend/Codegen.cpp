@@ -5439,9 +5439,9 @@ class LLVMCodegen {
             std::vector<Value*> args = {Builder.CreateGlobalStringPtr(text)};
             return structGen->allocateAndInit("String", args);
         }
-        // Length as __init computes it (strlen), so embedded NULs behave
-        // exactly as before.
-        size_t len = std::strlen(text.c_str());
+        // The text's real length: a literal keeps embedded NULs ("a\0b"
+        // is 3 long), like strings built at runtime.
+        size_t len = text.size();
         Constant* chars = ConstantDataArray::getString(Context, text, true);
         auto* charsGV = new GlobalVariable(*TheModule, chars->getType(), true,
                                            GlobalValue::PrivateLinkage, chars, ".strlit.chars");

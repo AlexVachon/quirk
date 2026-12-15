@@ -5,6 +5,14 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.135.0] — 2026-12-15 — NULs in string literals
+
+- A string literal keeps its NUL bytes: `"a\x00b"` is 3 long, `"\u0000"`
+  is 1 (they stopped at the first NUL, so these were `"a"` and `""`).
+- `find`, `contains`, `count`, `startswith` and `endswith` look by
+  length, so a NUL in the text or in what they look for is a byte like
+  another (`("a" + z + "b").find("b")` was -1).
+
 ## [7.134.0] — 2026-12-15 — quirk test -j
 
 - `quirk test -j N` (`-jN`, `--jobs N`; `0`: one per CPU) runs N test

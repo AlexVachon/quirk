@@ -961,15 +961,18 @@ String* Core_String_String_encode(String* self) {
     return make_String_len(temp, pos);
 }
 
+static const char* q_memfind(const char* hay, int64_t hn, const char* nd, int64_t nn);
+
 int64_t Core_String_String_count(String* self, String* sub) {
     if (!self || !self->buffer || !sub || !sub->buffer)
         return 0;
     int64_t sub_len = sub->length;
     if (sub_len == 0)
         return self->length + 1;
-    int count = 0;
-    char* temp = self->buffer;
-    while ((temp = strstr(temp, sub->buffer)) != NULL) {
+    int64_t count = 0;
+    const char* temp = self->buffer;
+    const char* end = self->buffer + self->length;
+    while ((temp = q_memfind(temp, end - temp, sub->buffer, sub_len)) != NULL) {
         count++;
         temp += sub_len;
     }
@@ -981,8 +984,8 @@ int Core_String_String_endswith(String* self, String* suffix) {
         return 0;
     if (suffix->length > self->length)
         return 0;
-    return strcmp(self->buffer + (self->length - suffix->length),
-                  suffix->buffer) == 0;
+    return memcmp(self->buffer + (self->length - suffix->length),
+                  suffix->buffer, (size_t)suffix->length) == 0;
 }
 
 // The character index of the first `sub` at or after character `start`
@@ -992,13 +995,13 @@ int64_t Core_String_String_find(String* self, String* sub, int64_t start) {
         return -1;
     // Sanity: length fields on either String may be garbage
     // from an uninitialised struct. Bail if they don't look
-    // like plausible c-string lengths — otherwise strstr may
-    // read past a truncated buffer into unmapped memory.
+    // like plausible lengths — otherwise the search may read
+    // past a truncated buffer into unmapped memory.
     if (self->length < 0 || self->length > (1 << 24)) return -1;
     if (sub->length < 0 || sub->length > (1 << 24)) return -1;
     int64_t from = start > 0 ? u8_offset(self, start) : 0;
     if (from > self->length) return -1;
-    char* ptr = strstr(self->buffer + from, sub->buffer);
+    const char* ptr = q_memfind(self->buffer + from, self->length - from, sub->buffer, sub->length);
     return (ptr == NULL) ? -1 : u8_count(self->buffer, ptr - self->buffer);   // a character position
 }
 
@@ -1134,7 +1137,7 @@ int Core_String_String_startswith(String* self, String* prefix) {
         return 0;
     if (prefix->length > self->length)
         return 0;
-    return strncmp(self->buffer, prefix->buffer, prefix->length) == 0;
+    return memcmp(self->buffer, prefix->buffer, (size_t)prefix->length) == 0;
 }
 
 String* Core_String_String_substring(String* self, int64_t start, int64_t end) {

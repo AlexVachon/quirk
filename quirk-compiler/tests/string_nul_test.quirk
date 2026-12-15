@@ -101,3 +101,32 @@ define test_format_keeps_nul() -> void {
     test.assert_eq("a}}b{{c".format_map(["x"], [1]), "a}}b{c")                 // (format_map: only {{ is one)
     test.assert_eq("${1 + 2} and ${v.length()}", "3 and 3")
 }
+
+// A literal keeps its NULs (before 7.135.0 "a\x00b" was "a": its length
+// was taken up to the first NUL).
+define test_literal_keeps_nul() -> void {
+    s := "a\x00b"
+    test.assert_eq(s.length(), 3)
+    test.assert_eq(s.codes(), [97, 0, 98])
+    test.assert_eq("\u0000".length(), 1)
+    test.assert_eq("x\u{0}y".codes(), [120, 0, 121])
+    test.assert_eq(s == "a", false)
+    test.assert_eq(s, "a" + _nul() + "b")
+}
+
+// find, contains, count, startswith, endswith look by length: past a NUL,
+// and for one.
+define test_search_past_nul() -> void {
+    z := _nul()
+    s := "a" + z + "b" + z + "b"
+    test.assert_eq(s.find("b"), 2)
+    test.assert_eq(s.find("b", 3), 4)
+    test.assert_eq(s.find(z), 1)
+    test.assert_eq(s.contains("b"), true)
+    test.assert_eq(s.count("b"), 2)
+    test.assert_eq(s.count(z), 2)
+    test.assert_eq(s.endswith(z + "b"), true)
+    test.assert_eq(s.endswith(z + "c"), false)
+    test.assert_eq(s.startswith("a" + z), true)
+    test.assert_eq("ab".startswith("a" + z), false)
+}

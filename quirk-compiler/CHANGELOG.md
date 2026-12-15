@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.131.0] — 2026-12-14 — a map literal in a ternary
+
+- Fixed: `cond ? {"k": 1} : other` failed with "Unexpected token: :" —
+  after `?`, a `{` was always read as the block of a postfix presence
+  check (`if x? { ... }`). A `{` whose matching `}` is followed by the
+  ternary's `:` is a map (or set) literal now; `if x? { ... }` is
+  unchanged.
+- ui 1.46.0: `StatusBar.clickable(i, action, tip="")` makes a section a
+  button (VS Code's language / interpreter items): a click runs
+  `action()`, its tooltip, a hand pointer, lit under the mouse; a null
+  action makes it plain text again.
+
 ## [7.130.0] — 2026-12-14 — toml: nested section headers
 
 - Fixed: `toml.parse` read a dotted header (`[server.options]`) as one

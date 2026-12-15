@@ -1,0 +1,40 @@
+// `cond ? {"k": 1} : other` — a map (or set) literal as a ternary's first
+// branch (before 7.131.0: "Unexpected token: :", the `{` read as a block
+// after a postfix `x?`). `if x? { ... }` keeps its block.
+use test
+
+define _pick(on: Bool) -> Any {
+    return on ? {"pythonPath": "/v/bin/python"} : null
+}
+
+define test_map_branch() -> void {
+    m: Map = _pick(true)
+    test.assert_eq(m["pythonPath"], "/v/bin/python")
+    test.assert_true(_pick(false) == null)
+    n := 3
+    sized := n > 2 ? {"big": true, "nested": {"a": [1, 2]}} : {"big": false}
+    test.assert_eq(sized["big"], true)
+    test.assert_eq(sized["nested"], {"a": [1, 2]})
+    test.assert_eq((n < 2 ? {"x": 1} : {"x": 2})["x"], 2)
+    empty := n > 2 ? {} : {"x": 1}
+    test.assert_eq(empty.length(), 0)
+}
+
+define test_map_in_both_branches_and_calls() -> void {
+    f := fn(x) { return x > 0 ? {"sign": "+"} : {"sign": "-"} }
+    test.assert_eq(f(1)["sign"], "+")
+    test.assert_eq(f(-1)["sign"], "-")
+    test.assert_eq([true ? {"a": 1} : {}][0]["a"], 1)
+}
+
+define test_postfix_check_keeps_its_block() -> void {
+    x: Any = 5
+    hit := false
+    if x? { hit = true }
+    test.assert_true(hit)
+    y: Any = null
+    if y? {
+        hit = false
+    }
+    test.assert_true(hit)
+}

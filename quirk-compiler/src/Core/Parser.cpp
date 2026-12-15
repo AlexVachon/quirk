@@ -387,6 +387,24 @@ static bool canStartTernaryExpr(TokenType t) {
            t == TokenType::LPAREN         || t == TokenType::FN             ||
            t == TokenType::TILDE;
     // LBRACE excluded: avoids ambiguity with block `{` in `if cond? { ... }`
+    // (a map literal there is ternaryMapAhead's).
+}
+
+// `cond ? {"k": 1} : other`: the `{` at `at` starts a map / set literal in
+// a ternary when the token after its matching `}` is the ternary's `:` —
+// a block's `}` (`if x? { ... }`) is never followed by one. Before
+// 7.131.0 the `{` was always read as the postfix `x?` and a block.
+static bool ternaryMapAhead(const std::vector<Token>& toks, int at) {
+    if (at < 0 || at >= (int)toks.size() || toks[at].type != TokenType::LBRACE) return false;
+    int depth = 0;
+    for (int k = at; k < (int)toks.size(); k++) {
+        TokenType t = toks[k].type;
+        if (t == TokenType::LBRACE) depth++;
+        else if (t == TokenType::RBRACE && --depth == 0)
+            return k + 1 < (int)toks.size() && toks[k + 1].type == TokenType::COLON;
+        else if (t == TokenType::EOF_TOKEN) return false;
+    }
+    return false;
 }
 
 int getPrecedence(TokenType type) {
@@ -755,7 +773,7 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
         // precedence 40 for the postfix presence check `x?`, which made
         // `x > 3 ? "y" : "n"` parse as `x > (3 ? "y" : "n")`.
         if (type == TokenType::QUESTION && pos + 1 < (int)tokens.size()
-            && canStartTernaryExpr(tokens[pos + 1].type))
+            && (canStartTernaryExpr(tokens[pos + 1].type) || ternaryMapAhead(tokens, pos + 1)))
             next_prec = 2;
         // Python-style ternary `val if cond else other`: only infix on same line
         if (type == TokenType::IF && pos > 0 && tokens[pos].line != tokens[pos - 1].line)
@@ -890,7 +908,7 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
             auto typeNode = std::make_unique<LiteralNode>(typeName.value);
             left = std::make_unique<BinaryOpNode>("as", std::move(left), std::move(typeNode));
         } else if (opToken.type == TokenType::QUESTION) {
-            if (canStartTernaryExpr(peek().type)) {
+            if (canStartTernaryExpr(peek().type) || ternaryMapAhead(tokens, pos)) {
                 // Ternary: condition? thenExpr : elseExpr
                 auto thenExpr = parseExpression(0);
                 consume(TokenType::COLON, "Expected ':' in ternary expression");

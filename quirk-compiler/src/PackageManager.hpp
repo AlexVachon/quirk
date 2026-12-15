@@ -61,6 +61,9 @@ static std::string self_binary();
 #include <cstdio>
 #include <thread>
 #include <chrono>
+#include <mutex>
+#include <condition_variable>
+#include <atomic>
 #include <ctime>
 #include <cctype>
 #include <functional>
@@ -70,7 +73,7 @@ static std::string self_binary();
 
 namespace qpm {
 
-constexpr const char* QUIRK_VERSION = "7.133.0";
+constexpr const char* QUIRK_VERSION = "7.134.0";
 
 namespace fs = std::filesystem;
 
@@ -4794,7 +4797,7 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
         std::string entry = "";
         for (size_t i = 0; i < args.size(); i++) {
             const std::string& a = args[i];
-            if (a == "-k" || a == "--filter" || a == "--exclude" || a == "--timeout") { i++; continue; }
+            if (a == "-k" || a == "--filter" || a == "--exclude" || a == "--timeout" || a == "-j" || a == "--jobs") { i++; continue; }
             if (!a.empty() && a[0] != '-') { entry = a; break; }
         }
         if (entry.empty()) {
@@ -4812,6 +4815,7 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
     std::string filter;
     std::string onlyTests;           // -k: test-name substring
     std::vector<std::string> excludes;   // --exclude: skip files whose path contains these
+    int jobs = 1;                    // -j: test files run at the same time
     for (size_t i = 0; i < args.size(); i++) {
         const std::string& a = args[i];
         if (a == "--help" || a == "-h") {
@@ -4831,7 +4835,9 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
                 "  --filter <substr>     Run only files whose path contains <substr>\n"
                 "  --exclude <substr>    Skip files whose path contains <substr> (repeatable)\n"
                 "  --timeout <secs>      Per-file wall-clock cap (default 30, 0 = off)\n"
-                "                        Tests over the cap fail with exit 124.\n";
+                "                        Tests over the cap fail with exit 124.\n"
+                "  -j, --jobs <n>        Run <n> test files at the same time (default 1;\n"
+                "                        0 = one per CPU). Results print in file order.\n";
             return 0;
         }
         if (a == "-v" || a == "--verbose") { verbose = true; continue; }
@@ -4846,6 +4852,17 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
         if (a == "--filter") {
             if (i + 1 >= args.size()) { log::err("test: --filter needs a substring"); return 1; }
             filter = args[++i]; continue;
+        }
+        if (a == "-j" || a == "--jobs" || (a.rfind("-j", 0) == 0 && a.size() > 2 && std::isdigit((unsigned char)a[2]))) {
+            std::string v = a.size() > 2 && a[1] == 'j' ? a.substr(2) : "";
+            if (v.empty()) {
+                if (i + 1 >= args.size()) { log::err("test: -j needs a number"); return 1; }
+                v = args[++i];
+            }
+            try { jobs = std::stoi(v); }
+            catch (...) { log::err("test: -j: not a number"); return 1; }
+            if (jobs <= 0) jobs = std::max(1u, std::thread::hardware_concurrency());
+            continue;
         }
         if (a == "--timeout") {
             if (i + 1 >= args.size()) { log::err("test: --timeout needs seconds"); return 1; }
@@ -4932,12 +4949,58 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
 
     int totalPassed = 0, totalFailed = 0, filesOk = 0, filesFail = 0;
     std::vector<TestFileResult> failures;
-    for (auto& f : files) {
+
+    // -j: workers run the files (each its own `quirk run`), the loop below
+    // prints each one's result in file order as soon as it's there.
+#ifdef _WIN32
+    setenv("QUIRK_DEBUG_SKIP", "1", 1);     // (once, before the workers: run_one_test_file sets it too)
+#endif
+    std::vector<TestFileResult> results(files.size());
+    std::vector<double> seconds(files.size(), 0.0);
+    std::vector<char> ready(files.size(), 0);
+    std::mutex readyMu;
+    std::condition_variable readyCv;
+    std::atomic<size_t> nextFile{0};
+    std::vector<std::thread> workers;
+    int nWorkers = std::max(1, std::min<int>(jobs, (int)files.size()));
+    for (int w = 0; w < nWorkers; w++) {
+        workers.emplace_back([&]() {
+            for (;;) {
+                size_t i = nextFile++;
+                if (i >= files.size()) return;
+                auto t0 = std::chrono::steady_clock::now();
+                TestFileResult res = run_one_test_file(files[i], timeoutSecs, onlyTests);
+                double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                {
+                    std::lock_guard<std::mutex> lk(readyMu);
+                    results[i] = std::move(res);
+                    seconds[i] = s;
+                    ready[i] = 1;
+                }
+                readyCv.notify_all();
+            }
+        });
+    }
+    auto took = [](double s) {
+        char b[32];
+        std::snprintf(b, sizeof(b), s < 10 ? "%.1fs" : "%.0fs", s);
+        return std::string(b);
+    };
+
+    for (size_t idx = 0; idx < files.size(); idx++) {
+        const fs::path& f = files[idx];
         // Print the in-progress marker only on a TTY; piped output would
         // show both the "…" and final lines, which is noisy.
         bool tty = log::stdout_is_tty();
         if (tty) std::cout << log::dim("  …") << " " << f.string() << std::flush;
-        auto res = run_one_test_file(f, timeoutSecs, onlyTests);
+        TestFileResult res;
+        double secs = 0;
+        {
+            std::unique_lock<std::mutex> lk(readyMu);
+            readyCv.wait(lk, [&]() { return ready[idx] != 0; });
+            res = std::move(results[idx]);
+            secs = seconds[idx];
+        }
         totalPassed += res.passed;
         totalFailed += res.failed;
         // A file is a failure only if the process itself didn't exit 0.
@@ -4969,7 +5032,7 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
                       << f.string();
             if (!tally.empty())
                 std::cout << "  " << log::dim(tally);
-            std::cout << "\n";
+            std::cout << "  " << log::dim(took(secs)) << "\n";
         } else {
             filesFail++;
             failures.push_back(res);
@@ -4981,7 +5044,7 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
                 std::cout << "  " << log::dim("(exit " + std::to_string(res.exitCode) + ")");
             else if (!tally.empty())
                 std::cout << "  " << log::dim(tally);
-            std::cout << "\n";
+            std::cout << "  " << log::dim(took(secs)) << "\n";
         }
 
         if (res.structured) {
@@ -5005,6 +5068,8 @@ static int cmd_test(const std::vector<std::string>& argsIn) {
                       << log::dim("──────────────") << "\n";
         }
     }
+
+    for (auto& t : workers) t.join();      // (all done: every result was printed)
 
     std::cout << "\n";
     if (filesFail > 0) {

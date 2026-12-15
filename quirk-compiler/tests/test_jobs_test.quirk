@@ -1,0 +1,51 @@
+// quirk test -j N: N test files at the same time — results still in file
+// order (the summary the same), each file's time after it.
+use test
+use fs
+use sys
+use time
+use process
+
+define _project() -> String {
+    dir := fs.temp_dir(prefix="qk-jobs-")
+    for name in ["a", "b", "c"] {
+        fs.write_text(fs.join(dir, String(name) + "_test.qk"),
+                      "use process\ndefine test_waits() -> void {\n    process.run([\"sleep\", \"1\"])\n}\n")
+    }
+    fs.write_text(fs.join(dir, "d_test.qk"), "use test\ndefine test_fails() -> void {\n    test.assert_eq(1, 2)\n}\n")
+    return dir
+}
+
+define test_jobs_keep_the_order() -> void {
+    if sys.platform() == "win32" { return }
+    dir := _project()
+    start := time.unix_now()
+    r := process.run([sys.executable(), "test", dir, "-j", "4", "--timeout", "120"])
+    took := time.unix_now() - start
+    out := r.stdout
+    test.assert_eq(r.code, 1, out)                                       // (d fails)
+    a := out.find("a_test.qk")
+    b := out.find("b_test.qk")
+    c := out.find("c_test.qk")
+    d := out.find("d_test.qk")
+    test.assert_true(a >= 0 and a < b and b < c and c < d, out)          // (file order)
+    test.assert_true(out.contains("3 ok, ") and out.contains("1 failed / 4 total"), out)
+    test.assert_true(out.contains("tests: 3 passed, 1 failed"), out)
+    test.assert_true(out.contains("(1 passed)  "), out)                  // (its time after it: "1.2s")
+    test.assert_true(took < 6, "ran side by side: " + String(took) + "s")   // (one after the other: 3 s of waiting + 4 compiles)
+    fs.remove_tree(dir)
+}
+
+define test_jobs_flag_forms() -> void {
+    dir := _project()
+    for flags in [["-j2"], ["--jobs", "2"], ["-j", "0"]] {
+        args := [sys.executable(), "test", dir, "--timeout", "120"]
+        for f in flags as List { args.append(String(f)) }
+        r := process.run(args)
+        test.assert_true(r.stdout.contains("tests: 3 passed, 1 failed"), String(flags) + ": " + r.stdout + r.stderr)
+    }
+    bad := process.run([sys.executable(), "test", dir, "-j", "x"])
+    test.assert_eq(bad.code, 1)
+    test.assert_true((bad.stdout + bad.stderr).contains("-j: not a number"))
+    fs.remove_tree(dir)
+}

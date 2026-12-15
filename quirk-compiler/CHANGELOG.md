@@ -5,6 +5,16 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.134.0] — 2026-12-15 — quirk test -j
+
+- `quirk test -j N` (`-jN`, `--jobs N`; `0`: one per CPU) runs N test
+  files at the same time. Results still print in file order and the
+  summary is the same; the default is 1, as before. The compiler's own
+  suite takes 21 s with `-j4` here (CI's test step uses it), the IDE's 12
+  minutes instead of about 30.
+- Each file's line says how long it took (`(4 passed)  0.8s`), to find
+  the slow ones.
+
 ## [7.133.0] — 2026-12-15 — toml: inline tables
 
 - toml 1.2.0: inline tables — `env = { QUIRK_HOME = "/h", n = { a = [1] } }`

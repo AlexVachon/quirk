@@ -162,7 +162,7 @@ jobs:
         # a local fixture) and test_test (checks the framework counts
         # deliberately failing cases).
         run: >
-          bin/quirk test tests --timeout 60
+          bin/quirk test tests --timeout 60 -j 4
           --exclude server_test --exclude custom_package_test
           --exclude http_client_test --exclude test_test
 

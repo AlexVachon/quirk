@@ -114,6 +114,8 @@ quirk test                       # every *_test.qk under ./tests (or the current
 quirk test tests/math_test.qk    # one file (or pass directories)
 quirk test -k parse              # only tests whose name contains "parse"
 quirk test -v                    # also show what passing tests printed
+quirk test -j 4                  # 4 test files at the same time (0: one per CPU)
+quirk test --exclude slow_test   # skip files whose path contains "slow_test"
 ```
 
 In a `*_test.qk` file, every `define test_*()` that takes no arguments is a

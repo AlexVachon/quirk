@@ -987,6 +987,26 @@ std::vector<std::unique_ptr<Node>> processFile(const std::string& filePath,
             std::string importPath = resolveImportPath(use->moduleName, filePath);
 
             if (importPath.empty()) {
+                if (g_diagnostics_json) {
+                    // An editor's check (quirk lsp, the IDE): one NDJSON record
+                    // at the `use`, like a parse error — plain text there was
+                    // read as no diagnostics at all.
+                    std::string msg = "Could not resolve module '" + use->moduleName +
+                                      "' (not in the project, the installed packages or the active venv's: is QUIRK_HOME set?)";
+                    auto esc = [](const std::string& s) {
+                        std::string out;
+                        for (char c : s) {
+                            if (c == '"' || c == '\\') out += '\\';
+                            out += c;
+                        }
+                        return out;
+                    };
+                    std::cout << "{\"level\":\"error\",\"msg\":\"" << esc(msg) << "\",\"path\":\"" << esc(filePath)
+                              << "\",\"line\":" << (use->line > 0 ? use->line : 1)
+                              << ",\"col\":" << (use->col > 0 ? use->col : 1) << "}\n";
+                    std::cout.flush();
+                    exit(1);
+                }
                 std::cerr << "Error: Could not resolve module '"
                           << use->moduleName << "' imported from " << filePath << std::endl;
                 std::cerr << "Checked paths (ensure QUIRK_HOME is set if using venv):" << std::endl;

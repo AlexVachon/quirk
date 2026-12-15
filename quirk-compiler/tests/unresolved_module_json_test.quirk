@@ -1,0 +1,38 @@
+// A module that can't be found, under --diagnostics-json (an editor's
+// check: quirk lsp, the IDE): one JSON diagnostic at its `use` line. It
+// was printed as plain text there, which read as no diagnostics at all.
+use test
+use fs
+use process
+use sys
+use encoding.json
+
+define _check(code: String, json_mode: Bool) -> process.RunResult {
+    dir := fs.temp_dir(prefix="qk-unres-")
+    fs.write_text(fs.join(dir, "m.qk"), code)
+    args := [sys.executable(), "--check"]
+    if json_mode { args.append("--diagnostics-json") }
+    args.append("m.qk")
+    r := process.run(args, cwd=dir)
+    fs.remove_tree(dir)
+    return r
+}
+
+define test_json_diagnostic_at_the_use() -> void {
+    r := _check("print(1)\nuse no_such_module_here\n", true)
+    test.assert_eq(r.code, 1)
+    line := r.stdout.trim()
+    test.assert_false(line.contains("\n"), r.stdout)                    // (one record)
+    d: Map = json.parse(line)
+    test.assert_eq(String(d["level"]), "error")
+    test.assert_true(String(d["msg"]).startswith("Could not resolve module 'no_such_module_here'"), line)
+    test.assert_eq(String(d["path"]), "m.qk")
+    test.assert_eq(Int(d["line"]), 2)
+}
+
+define test_plain_text_without_json() -> void {
+    r := _check("use no_such_module_here\n", false)
+    test.assert_eq(r.code, 1)
+    test.assert_true(r.stderr.contains("Could not resolve module 'no_such_module_here'"), r.stderr)
+    test.assert_true(r.stderr.contains("Checked paths"), r.stderr)
+}

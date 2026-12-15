@@ -5,6 +5,16 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.131.1] — 2026-12-15 — an unresolved module in an editor's check
+
+- Fixed: under `--diagnostics-json` (an editor's check: `quirk lsp`,
+  the IDE's), `use` of a module that can't be found printed the plain
+  text error to stderr, so editors read it as no problems at all — a
+  missing package (or one only a venv has, with `QUIRK_HOME` not set)
+  showed nothing. It's one JSON diagnostic at the `use` line now:
+  "Could not resolve module 'x' (... is QUIRK_HOME set?)". The plain
+  text one (with the paths checked) is unchanged.
+
 ## [7.131.0] — 2026-12-14 — a map literal in a ternary
 
 - Fixed: `cond ? {"k": 1} : other` failed with "Unexpected token: :" —

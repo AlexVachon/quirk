@@ -1,0 +1,37 @@
+// Unicode escapes in strings: \uXXXX (Python, JSON, JS), \u{X...} (1 to 6
+// hex digits: JS, Rust), \UXXXXXXXX (Python) — each its character in UTF-8;
+// a JSON surrogate pair (\uD83D\uDE00) one character. One that isn't
+// complete or valid stays as written (as \x does); raw strings keep them.
+use test
+
+define test_four_digits() -> void {
+    test.assert_eq("\u2713", "✓")
+    test.assert_eq("\u00e9t\u00e9", "été")
+    test.assert_eq("\u0041", "A")
+    test.assert_eq("\u001b", "\x1b")
+    test.assert_eq('\u2713', "✓")
+}
+
+define test_braces_and_eight_digits() -> void {
+    test.assert_eq("\u{1F600}", "😀")
+    test.assert_eq("\u{41}", "A")
+    test.assert_eq("\U0001F600", "😀")
+    test.assert_eq("\uD83D\uDE00", "😀")
+}
+
+define test_in_interpolated_and_triple_strings() -> void {
+    n := 3
+    test.assert_eq("\u2713 $n done", "✓ 3 done")
+    test.assert_eq("${n}\u2713", "3✓")
+    test.assert_eq("""\u2713 triple""", "✓ triple")
+}
+
+define test_not_escapes_stay_as_written() -> void {
+    test.assert_eq("\uZZ".length(), 4)
+    test.assert_eq("\u{}".length(), 4)
+    test.assert_eq("\u{110000}".length(), 10)                    // (past the last code point)
+    test.assert_eq("\uD800".length(), 6)                          // (half a surrogate pair)
+    test.assert_eq("\u12".length(), 4)
+    test.assert_eq("\\u2713".length(), 6)                         // (an escaped backslash, then text)
+    test.assert_eq(r"\u2713".length(), 6)                         // (raw: as written)
+}

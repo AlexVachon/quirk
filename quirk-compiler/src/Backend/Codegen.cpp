@@ -1432,9 +1432,76 @@ class LLVMCodegen {
         currentCodegenClass = prevClass;
     }
 
+    // A code point as UTF-8 (one up to 0x10FFFF, not a lone surrogate: false).
+    static bool appendUtf8(std::string& out, unsigned long cp) {
+        if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return false;
+        if (cp < 0x80) {
+            out += (char)cp;
+        } else if (cp < 0x800) {
+            out += (char)(0xC0 | (cp >> 6));
+            out += (char)(0x80 | (cp & 0x3F));
+        } else if (cp < 0x10000) {
+            out += (char)(0xE0 | (cp >> 12));
+            out += (char)(0x80 | ((cp >> 6) & 0x3F));
+            out += (char)(0x80 | (cp & 0x3F));
+        } else {
+            out += (char)(0xF0 | (cp >> 18));
+            out += (char)(0x80 | ((cp >> 12) & 0x3F));
+            out += (char)(0x80 | ((cp >> 6) & 0x3F));
+            out += (char)(0x80 | (cp & 0x3F));
+        }
+        return true;
+    }
+
+    // `n` hex digits of `raw` at `at` as a number (-1: not that many there).
+    static long hexAt(const std::string& raw, size_t at, size_t n) {
+        if (at + n > raw.size()) return -1;
+        long v = 0;
+        for (size_t k = 0; k < n; k++) {
+            char c = raw[at + k];
+            int d = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : -1;
+            if (d < 0) return -1;
+            v = v * 16 + d;
+        }
+        return v;
+    }
+
+    // `\u` at `i` (raw[i] == '\\', raw[i+1] == 'u' or 'U'): its character
+    // appended, the index of its last char returned; 0 when it isn't one
+    // (kept as written). \uXXXX (a surrogate pair: \uD83D\uDE00 -> one
+    // character), \u{X...} (1 to 6 digits), \UXXXXXXXX.
+    static size_t unicodeEscape(const std::string& raw, size_t i, std::string& res) {
+        if (raw[i + 1] == 'U') {
+            long cp = hexAt(raw, i + 2, 8);
+            return cp >= 0 && appendUtf8(res, (unsigned long)cp) ? i + 9 : 0;
+        }
+        if (i + 2 < raw.size() && raw[i + 2] == '{') {
+            size_t close = raw.find('}', i + 3);
+            if (close == std::string::npos || close == i + 3 || close - (i + 3) > 6) return 0;
+            long cp = hexAt(raw, i + 3, close - (i + 3));
+            return cp >= 0 && appendUtf8(res, (unsigned long)cp) ? close : 0;
+        }
+        long cp = hexAt(raw, i + 2, 4);
+        if (cp < 0) return 0;
+        if (cp >= 0xD800 && cp <= 0xDBFF && i + 7 < raw.size() && raw[i + 6] == '\\' && raw[i + 7] == 'u') {
+            long lo = hexAt(raw, i + 8, 4);
+            if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                appendUtf8(res, 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00));
+                return i + 11;
+            }
+        }
+        return appendUtf8(res, (unsigned long)cp) ? i + 5 : 0;
+    }
+
     std::string unescapeString(const std::string& raw) {
         std::string res;
         for (size_t i = 0; i < raw.size(); i++) {
+            if (raw[i] == '\\' && i + 1 < raw.size() && (raw[i + 1] == 'u' || raw[i + 1] == 'U')) {
+                if (size_t last = unicodeEscape(raw, i, res)) {
+                    i = last;
+                    continue;
+                }
+            }
             if (raw[i] == '\\' && i + 1 < raw.size()) {
                 switch (raw[i + 1]) {
                     case 'n':  res += '\n'; break;

@@ -5,6 +5,18 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.132.0] — 2026-12-15 — Unicode escapes in strings
+
+- `\uXXXX` (Python, JSON, JS), `\u{X...}` (1 to 6 hex digits: JS, Rust)
+  and `\UXXXXXXXX` (Python) in a string are its character, in UTF-8:
+  `"\u2713 done"` is "✓ done", `"\u{1F600}"` and `"\U0001F600"` are 😀,
+  and a JSON surrogate pair (`"\uD83D\uDE00"`) one character. They were
+  kept as written — six characters — so `"\u001b"` (ESC) never matched
+  the escape character. One that isn't complete or valid (`\uZZ`, `\u{}`,
+  past `\u{10FFFF}`, half a surrogate pair) stays as written, as `\x`
+  does; raw strings (`r"\u2713"`) keep them.
+- VS Code: an escape is coloured whole (`\u2713`, `\x1b`, `\u{1F600}`).
+
 ## [7.131.1] — 2026-12-15 — an unresolved module in an editor's check
 
 - Fixed: under `--diagnostics-json` (an editor's check: `quirk lsp`,

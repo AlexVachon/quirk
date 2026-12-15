@@ -8,7 +8,8 @@ extern String* quirk_opaque_to_string(void* val);
 // Insertion-ordered hash map (see the layout notes on `Map` in types.h).
 // `entries` is dense in insertion order, so iteration, keys(), values()
 // and str() walk it directly; `index` maps hash slots to entry positions.
-// Lookups compare the cached hash before strcmp. The index is kept at
+// Lookups compare the cached hash, then the key by length (a key may hold
+// NUL bytes: "a\0b" isn't "a"). The index is kept at
 // most 3/4 full counting removed entries, and rebuilt (compacting the
 // removed holes) when it would pass that — so a probe always reaches an
 // empty slot.
@@ -18,20 +19,32 @@ extern String* quirk_opaque_to_string(void* val);
 #define SLOT_DELETED (-1)
 
 // FNV-1a Hash Function (Standard, fast string hashing)
-static unsigned int hash_str(const char* key) {
+static unsigned int hash_str(const char* key, int64_t len) {
     unsigned int hash = 2166136261u;
-    while (*key) {
-        hash ^= (unsigned char)(*key);
+    for (int64_t i = 0; i < len; i++) {
+        hash ^= (unsigned char)key[i];
         hash *= 16777619;
-        key++;
     }
     return hash;
+}
+
+// A copy of the `len` bytes at `key`, NUL-ended (the map keeps its own).
+static char* Map__copy_key(const char* key, int64_t len) {
+    char* k = (char*)malloc((size_t)len + 1);
+    if (len > 0) memcpy(k, key, (size_t)len);
+    k[len] = '\0';
+    return k;
+}
+
+// Entry `e`'s key as a new String (its NULs kept).
+static String* Map__key_string(MapEntry* e) {
+    return make_String_len(Map__copy_key(e->key, e->key_len), e->key_len);
 }
 
 // Index slot for `key`: where it lives if present (*found = 1), else
 // the slot an insert should use (first deleted slot seen, or the empty
 // one that ended the probe).
-static int Map__find_slot(Map* self, const char* key, unsigned int hash, int* found) {
+static int Map__find_slot(Map* self, const char* key, int64_t len, unsigned int hash, int* found) {
     unsigned int mask = (unsigned int)self->capacity - 1;
     unsigned int i = hash & mask;
     int first_deleted = -1;
@@ -45,7 +58,7 @@ static int Map__find_slot(Map* self, const char* key, unsigned int hash, int* fo
             if (first_deleted < 0) first_deleted = (int)i;
         } else {
             MapEntry* e = &self->entries[pos - 1];
-            if (e->hash == hash && strcmp(e->key, key) == 0) {
+            if (e->hash == hash && e->key_len == len && memcmp(e->key, key, (size_t)len) == 0) {
                 *found = 1;
                 return (int)i;
             }
@@ -54,10 +67,10 @@ static int Map__find_slot(Map* self, const char* key, unsigned int hash, int* fo
     }
 }
 
-static MapEntry* Map__lookup(Map* self, const char* key) {
+static MapEntry* Map__lookup(Map* self, const char* key, int64_t len) {
     if (!self || !key || self->size == 0) return NULL;
     int found;
-    int slot = Map__find_slot(self, key, hash_str(key), &found);
+    int slot = Map__find_slot(self, key, len, hash_str(key, len), &found);
     return found ? &self->entries[self->index[slot] - 1] : NULL;
 }
 
@@ -96,11 +109,11 @@ static void Map__reserve_one(Map* self) {
     }
 }
 
-// put() on a raw C-string key (copied on insert).
-static void Map__put_raw(Map* self, const char* rawKey, void* value) {
-    unsigned int hash = hash_str(rawKey);
+// put() on the `len` bytes at `rawKey` (copied on insert).
+static void Map__put_raw(Map* self, const char* rawKey, int64_t len, void* value) {
+    unsigned int hash = hash_str(rawKey, len);
     int found;
-    int slot = Map__find_slot(self, rawKey, hash, &found);
+    int slot = Map__find_slot(self, rawKey, len, hash, &found);
     if (found) {
         self->entries[self->index[slot] - 1].value = value;
         return;
@@ -108,9 +121,10 @@ static void Map__put_raw(Map* self, const char* rawKey, void* value) {
     int32_t* old_index = self->index;
     Map__reserve_one(self);
     if (self->index != old_index)   // rebuilt: slots moved
-        slot = Map__find_slot(self, rawKey, hash, &found);
+        slot = Map__find_slot(self, rawKey, len, hash, &found);
     MapEntry* e = &self->entries[self->order_size];
-    e->key = strdup(rawKey);
+    e->key = Map__copy_key(rawKey, len);
+    e->key_len = len;
     e->value = value;
     e->is_occupied = 1;
     e->hash = hash;
@@ -145,24 +159,24 @@ void Core_Collections_Map_Map___del(Map* self) {
 
 void Core_Collections_Map_Map_put(Map* self, String* keyObj, void* value) {
     if (!keyObj || !keyObj->buffer) return;
-    Map__put_raw(self, keyObj->buffer, value);
+    Map__put_raw(self, keyObj->buffer, keyObj->length, value);
 }
 
 void* Core_Collections_Map_Map_get(Map* self, String* keyObj) {
     if (!keyObj || !keyObj->buffer) return NULL;
-    MapEntry* e = Map__lookup(self, keyObj->buffer);
+    MapEntry* e = Map__lookup(self, keyObj->buffer, keyObj->length);
     return e ? e->value : NULL;
 }
 
 int Core_Collections_Map_Map_has(Map* self, String* keyObj) {
     if (!keyObj || !keyObj->buffer) return 0;
-    return Map__lookup(self, keyObj->buffer) != NULL;
+    return Map__lookup(self, keyObj->buffer, keyObj->length) != NULL;
 }
 
 void Core_Collections_Map_Map_remove(Map* self, String* keyObj) {
     if (!self || !keyObj || !keyObj->buffer || self->size == 0) return;
     int found;
-    int slot = Map__find_slot(self, keyObj->buffer, hash_str(keyObj->buffer), &found);
+    int slot = Map__find_slot(self, keyObj->buffer, keyObj->length, hash_str(keyObj->buffer, keyObj->length), &found);
     if (!found) return;
     MapEntry* e = &self->entries[self->index[slot] - 1];
     e->is_occupied = 0;
@@ -190,7 +204,7 @@ void Core_Collections_Map_Map_put_all(Map* self, Map* other) {
     if (!self || !other) return;
     for (int i = 0; i < other->order_size; i++) {
         MapEntry* src = &other->entries[i];
-        if (src->is_occupied) Map__put_raw(self, src->key, src->value);
+        if (src->is_occupied) Map__put_raw(self, src->key, src->key_len, src->value);
     }
 }
 
@@ -220,7 +234,7 @@ List* Core_Collections_Map_Map_keys(Map* self) {
     if (!self) return result;
     for (int i = 0; i < self->order_size; i++) {
         if (self->entries[i].is_occupied)
-            Core_Collections_List_List_append(result, (void*)make_String(self->entries[i].key));
+            Core_Collections_List_List_append(result, (void*)Map__key_string(&self->entries[i]));
     }
     return result;
 }
@@ -247,7 +261,7 @@ List* Core_Collections_Map_Map_values(Map* self) {
 extern void quirk_throw_exception(const char* type_name, const char* message);
 
 void* Core_Collections_Map_Map___get(Map* self, String* keyObj) {
-    MapEntry* e = (keyObj && keyObj->buffer) ? Map__lookup(self, keyObj->buffer) : NULL;
+    MapEntry* e = (keyObj && keyObj->buffer) ? Map__lookup(self, keyObj->buffer, keyObj->length) : NULL;
     if (!e) {
         const char* key = (keyObj && keyObj->buffer) ? keyObj->buffer : "(null)";
         char buf[256];
@@ -274,6 +288,7 @@ String* Core_Collections_Map_Map___str(Map* self) {
         MapEntry* entry = &self->entries[i];
         if (!entry->is_occupied) continue;
         const char* k = entry->key;
+        int64_t kl = entry->key_len;
 
         String* vs = quirk_opaque_to_string(entry->value);
         const char* vstr = (vs && vs->buffer) ? vs->buffer : "null";
@@ -285,12 +300,12 @@ String* Core_Collections_Map_Map___str(Map* self) {
         int vquote = entry->value && (uintptr_t)entry->value > 0xFFFFFFFFUL
                      && (vt == QT_STRING || vt == QT_CSTR || vt == QT_NONE);
 
-        int needed = (first ? 0 : 2) + 1 + strlen(k) + 3 + (vquote ? 2 : 0) + strlen(vstr) + 1;
+        int needed = (first ? 0 : 2) + 1 + kl + 3 + (vquote ? 2 : 0) + strlen(vstr) + 1;
         while (len + needed + 2 >= cap) { cap *= 2; buf = (char*)realloc(buf, cap); }
 
         if (!first) { buf[len++] = ','; buf[len++] = ' '; }
         buf[len++] = '"';
-        strcpy(buf + len, k); len += strlen(k);
+        memcpy(buf + len, k, (size_t)kl); len += kl;
         buf[len++] = '"'; buf[len++] = ':'; buf[len++] = ' ';
         if (vquote) buf[len++] = '"';
         strcpy(buf + len, vstr); len += strlen(vstr);
@@ -299,7 +314,7 @@ String* Core_Collections_Map_Map___str(Map* self) {
     }
     buf[len++] = '}';
     buf[len] = '\0';
-    return make_String_taking_ownership(buf);
+    return make_String_len(buf, len);
 }
 
 // ==========================================
@@ -328,7 +343,7 @@ String* Core_Collections_Map_MapIterator___next(MapIterator* self) {
     if (!self || !self->map_ref) return make_String("");
     self->idx = Map__skip_removed(self->map_ref, self->idx);
     if (self->idx >= self->map_ref->order_size) return make_String("");
-    return make_String(self->map_ref->entries[self->idx++].key);
+    return Map__key_string(&self->map_ref->entries[self->idx++]);
 }
 
 MapIterator* Core_Collections_Map_Map___iter(Map* self) {
@@ -362,7 +377,7 @@ String* Core_Collections_Map_MapPairIterator___next(MapPairIterator* self) {
     }
     MapEntry* e = &self->map_ref->entries[self->idx++];
     self->current_value = e->value;
-    return make_String(e->key);
+    return Map__key_string(e);
 }
 
 void* Core_Collections_Map_MapPairIterator___current_value(MapPairIterator* self) {
@@ -385,7 +400,7 @@ void Core_Collections_Map_Map_each(Map* self, Callable* cb) {
     LambdaFn2 fn = (LambdaFn2)cb->fn;
     for (int i = 0; i < self->order_size; i++) {
         MapEntry* e = &self->entries[i];
-        if (e->is_occupied) fn(cb->env, make_String(e->key), e->value, QUIRK_NOARG);
+        if (e->is_occupied) fn(cb->env, Map__key_string(e), e->value, QUIRK_NOARG);
     }
 }
 
@@ -401,6 +416,6 @@ void Core_Collections_Map_Map_each_key(Map* self, Callable* cb) {
     LambdaFn1 fn = (LambdaFn1)cb->fn;
     for (int i = 0; i < self->order_size; i++) {
         MapEntry* e = &self->entries[i];
-        if (e->is_occupied) fn(cb->env, make_String(e->key), QUIRK_NOARG);
+        if (e->is_occupied) fn(cb->env, Map__key_string(e), QUIRK_NOARG);
     }
 }

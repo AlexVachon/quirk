@@ -103,6 +103,7 @@ typedef struct {
     void* value;
     int is_occupied;
     unsigned int hash;     // cached FNV-1a of key
+    int64_t key_len;       // the key's bytes (a NUL in it is one like another)
 } MapEntry;
 
 typedef struct {
@@ -208,6 +209,7 @@ typedef struct {
     void* value;     // original boxed value
     int is_occupied;
     unsigned int hash;     // cached FNV-1a of key
+    int64_t key_len;       // the key's bytes (NULs kept)
 } SetEntry;
 
 typedef struct {

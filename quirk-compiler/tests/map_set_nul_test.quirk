@@ -1,0 +1,49 @@
+// Map and Set keys are compared by length: a key with a NUL byte is its
+// own ("a\x00b" isn't "a"); keys(), iteration, str(), == and json keep
+// it whole. Before 7.136.0 a key ended at its first NUL.
+use test
+use encoding.json
+
+define test_map_keys_keep_nul() -> void {
+    m := {"a\x00b": 1, "a": 2}
+    test.assert_eq(m.length(), 2)
+    test.assert_eq(m["a\x00b"], 1)
+    test.assert_eq(m["a"], 2)
+    test.assert_eq(m.has("a\x00c"), false)
+    test.assert_eq(String(m.keys()[0]).codes(), [97, 0, 98])
+    n := 0
+    for (k, v) in m { n = n + String(k).length() }
+    test.assert_eq(n, 4)
+    m.remove("a")
+    test.assert_eq(m.length(), 1)
+    test.assert_eq(m.has("a\x00b"), true)
+    test.assert_eq(String(m).codes(), [123, 34, 97, 0, 98, 34, 58, 32, 49, 125])
+    test.assert_eq({"a\x00b": 1} == {"a\x00b": 1}, true)
+    test.assert_eq({"a\x00b": 1} == {"a\x00c": 1}, false)
+    o := {"x": 0}
+    o.put_all({"a\x00b": 1, "a": 2})
+    test.assert_eq(o.length(), 3)
+}
+
+define test_set_members_keep_nul() -> void {
+    s := Set()
+    s.add("x\x00y")
+    s.add("x")
+    s.add("x\x00y")
+    test.assert_eq(s.size(), 2)
+    test.assert_eq(s.has("x"), true)
+    test.assert_eq(s.has("x\x00z"), false)
+    s.remove("x")
+    test.assert_eq(s.has("x\x00y"), true)
+    test.assert_eq(String(s).length(), 5)
+}
+
+// json: NULs (and the other control characters) written as \u00XX, read back whole.
+define test_json_keeps_nul() -> void {
+    t := json.dumps({"k\x00": "v\x00w", "e": "\x1b"})
+    test.assert_eq(t, "{\"k\\u0000\":\"v\\u0000w\",\"e\":\"\\u001b\"}")
+    back: Map = json.loads(t)
+    test.assert_eq(back.has("k\x00"), true)
+    test.assert_eq(back.has("k"), false)
+    test.assert_eq(String(back["k\x00"]).codes(), [118, 0, 119])
+}

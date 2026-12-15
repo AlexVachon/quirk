@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.136.0] — 2026-12-15 — NULs in Map and Set keys
+
+- Map and Set keys are compared by length: a key with a NUL byte is its
+  own (`"a\x00b"` was the same key as `"a"`). `keys()`, iteration,
+  `str()`, `==` and `put_all` keep it whole.
+- `json.dumps` writes a NUL and the other control characters as `\u00XX`
+  (a string ended at its first NUL, and an ESC went out raw, which isn't
+  valid JSON); `json.loads` reads them back.
+
 ## [7.135.0] — 2026-12-15 — NULs in string literals
 
 - A string literal keeps its NUL bytes: `"a\x00b"` is 3 long, `"\u0000"`

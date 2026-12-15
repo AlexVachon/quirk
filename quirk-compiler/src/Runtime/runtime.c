@@ -757,7 +757,7 @@ int32_t quirk_opaque_eq(void* a, void* b) {
             for (int64_t i = 0; i < ma->order_size; i++) {
                 MapEntry* e = &ma->entries[i];
                 if (!e->is_occupied) continue;
-                MapEntry* o = Map__lookup(mb, e->key);
+                MapEntry* o = Map__lookup(mb, e->key, e->key_len);
                 if (!o || !quirk_opaque_eq(e->value, o->value)) return 0;
             }
             return 1;

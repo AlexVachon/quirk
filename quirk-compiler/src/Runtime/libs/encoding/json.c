@@ -250,6 +250,7 @@ void* Encoding_Json_parse(String* json_str) {
 static void Json__serialize_any(void* val, AnyTag hint, char** buf, int* cap, int* len, int indent, int depth);
 static void Json__buf_append(char** buf, int* cap, int* len, const char* s);
 static void Json__buf_append_escaped(char** buf, int* cap, int* len, const char* s);
+static void Json__buf_append_escaped_len(char** buf, int* cap, int* len, const char* s, int64_t n);
 
 static void Json__buf_newline_indent(char** buf, int* cap, int* len, int indent, int depth) {
     if (indent <= 0) return;
@@ -285,17 +286,31 @@ static void Json__buf_append_char(char** buf, int* cap, int* len, char c) {
 }
 
 static void Json__buf_append_escaped(char** buf, int* cap, int* len, const char* s) {
+    Json__buf_append_escaped_len(buf, cap, len, s, s ? (int64_t)strlen(s) : 0);
+}
+
+/* The `n` bytes at `s` as a JSON string: NULs and the other control
+   characters as \u00XX (JSON allows none of them raw). */
+static void Json__buf_append_escaped_len(char** buf, int* cap, int* len, const char* s, int64_t n) {
     if (!s) { Json__buf_append(buf, cap, len, "null"); return; }
     Json__buf_append_char(buf, cap, len, '"');
-    while (*s) {
-        char c = *s++;
+    for (int64_t i = 0; i < n; i++) {
+        char c = s[i];
         switch (c) {
             case '"':  Json__buf_append(buf, cap, len, "\\\""); break;
             case '\\': Json__buf_append(buf, cap, len, "\\\\"); break;
             case '\n': Json__buf_append(buf, cap, len, "\\n");  break;
             case '\r': Json__buf_append(buf, cap, len, "\\r");  break;
             case '\t': Json__buf_append(buf, cap, len, "\\t");  break;
-            default:    Json__buf_append_char(buf, cap, len, c);  break;
+            default:
+                if ((unsigned char)c < 0x20) {
+                    char esc[8];
+                    snprintf(esc, sizeof(esc), "\\u%04x", (unsigned char)c);
+                    Json__buf_append(buf, cap, len, esc);
+                } else {
+                    Json__buf_append_char(buf, cap, len, c);
+                }
+                break;
         }
     }
     Json__buf_append_char(buf, cap, len, '"');
@@ -310,7 +325,7 @@ static void Json__serialize_map(Map* map, char** buf, int* cap, int* len, int in
         if (!first) Json__buf_append_char(buf, cap, len, ',');
         Json__buf_newline_indent(buf, cap, len, indent, depth + 1);
         first = 0;
-        Json__buf_append_escaped(buf, cap, len, map->entries[i].key);
+        Json__buf_append_escaped_len(buf, cap, len, map->entries[i].key, map->entries[i].key_len);
         Json__buf_append_char(buf, cap, len, ':');
         if (indent > 0) Json__buf_append_char(buf, cap, len, ' ');
         // Value — stored as void*, could be anything. Since map values
@@ -376,7 +391,10 @@ static void Json__serialize_any(void* val, AnyTag hint, char** buf, int* cap, in
                 char cb[4] = {'"', (char)a->ival, '"', '\0'};
                 Json__buf_append(buf, cap, len, cb); return;
             }
-            case ANY_STRING: Json__buf_append_escaped(buf, cap, len, a->ptr ? ((String*)a->ptr)->buffer : NULL); return;
+            case ANY_STRING:
+                if (a->ptr) Json__buf_append_escaped_len(buf, cap, len, ((String*)a->ptr)->buffer, ((String*)a->ptr)->length);
+                else Json__buf_append_escaped(buf, cap, len, NULL);
+                return;
             case ANY_LIST:   Json__serialize_list((List*)a->ptr, buf, cap, len, indent, depth); return;
             case ANY_MAP:    Json__serialize_map((Map*)a->ptr, buf, cap, len, indent, depth); return;
             case ANY_NULL:   Json__buf_append(buf, cap, len, "null"); return;
@@ -436,7 +454,7 @@ static void Json__serialize_any(void* val, AnyTag hint, char** buf, int* cap, in
         uint32_t ht = quirk_type_of(val);
         if (ht == QT_STRING) {
             String* hs = (String*)val;
-            if (hs->buffer) Json__buf_append_escaped(buf, cap, len, hs->buffer);
+            if (hs->buffer) Json__buf_append_escaped_len(buf, cap, len, hs->buffer, hs->length);
             else Json__buf_append(buf, cap, len, "null");
             return;
         }

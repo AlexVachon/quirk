@@ -224,7 +224,8 @@ STDLIB_TAG_toml ?= v1.2.0
 # ui v1.41.0: a gear icon ("gear") (v7.123.0).
 # ui v1.45.0: app.on_focus — the window gained / lost the focus (v7.128.0).
 # ui v1.46.0: StatusBar.clickable(i, action, tip) — sections as buttons (v7.131.0).
-STDLIB_TAG_ui ?= v1.46.0
+# ui v1.47.0: App(fade=) — the window fades in after its first frame and out as it closes (v7.137.0).
+STDLIB_TAG_ui ?= v1.47.0
 # io v1.1.0: File.read_some / set_binary (a program talking over stdin: a language server), v7.80.0.
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls

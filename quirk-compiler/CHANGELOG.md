@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.137.0] — 2026-12-16 — ui: a window that fades
+
+- ui 1.47.0: `ui.App(..., fade=150)` opens the window invisible until its
+  first frame is drawn (no blank window while the app builds), fades it
+  in over that many ms, and fades it out as it closes (`close()`, its
+  close button), after `when_closing` has read its place. `app.fade`
+  changes it until then; 0 turns it off. Headless and previewed apps,
+  and systems that can't make a window see-through, just show it.
+
 ## [7.136.0] — 2026-12-15 — NULs in Map and Set keys
 
 - Map and Set keys are compared by length: a key with a NUL byte is its

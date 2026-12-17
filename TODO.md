@@ -52,6 +52,21 @@ needs streaming responses — SSE — in web), loading states, file uploads,
 and moving components to the browser later if a JS / WebAssembly backend
 is ever added.
 
+## 5. Bug: an `extend` method doesn't see its own file's imports
+
+Found in Quirk IDE (7.137.0): in `src/extensions/ext_view_keys.qk`, an
+`extend ViewInput` method calling `base64.encode(png)` (the file has `use
+encoding.base64`; the struct's own file, ext_view.qk, imports no
+`encoding`) compiled, but called `encoding.hex`'s `encode` — some other
+module of the program uses `encoding.hex`. With `from encoding.base64 use
+{ encode as b64_encode }` the method fails with "Unknown function
+'b64_encode'". Top-level functions of the same file work (the IDE now
+calls one). A small program with an `extend` in another file, a circular
+`use` and `encoding.hex` elsewhere didn't reproduce it: something more
+of the IDE's shape (many extend files of one struct?) is needed. Wanted:
+the method's body resolved in its own file's scope, and an unknown
+module never falling back to another module's function of that name.
+
 ## Housekeeping
 
 - Optional: Open VSX ownership claim for `Quirk` (Option 4) to get the

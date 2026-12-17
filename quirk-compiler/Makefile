@@ -191,7 +191,8 @@ STDLIB_TAG_process ?= v1.2.0
 # window v1.14.0: Window.set_zoom / zoom (runtime v7.104.0).
 # window v1.17.0: canvases — w.canvas, draw_into (runtime Window_canvas_*, v7.120.0).
 # window v1.18.0: Window.erase, Window.renderer (runtime Window_erase_raw / Window_renderer_raw, v7.127.0).
-STDLIB_TAG_window ?= v1.18.0
+# window v1.19.0: clipboard_image / set_clipboard_image (no runtime change, v7.138.0).
+STDLIB_TAG_window ?= v1.19.0
 # crypto v1.1.0: hash_password / verify_password / needs_rehash (scrypt), equal (runtime v7.55.0).
 STDLIB_TAG_crypto ?= v1.1.0
 # regex v1.0.1: Match.start / end in characters, ^ only at the start (runtime v7.63.0).

@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.138.0] — 2026-12-17 — window: a picture on the clipboard
+
+- window 1.19.0: `window.clipboard_image()` gives the clipboard's
+  picture (a screenshot, an image copied in a browser) as a PNG file's
+  bytes, `""` if there's none. It's read with the platform's own tool:
+  PowerShell on Windows and from WSL (WSLg's clipboard is text only),
+  `osascript` on macOS, `wl-paste` or `xclip` on Linux.
+  `window.set_clipboard_image(png)` sets the picture it gives, for tests.
+
 ## [7.137.0] — 2026-12-16 — ui: a window that fades
 
 - ui 1.47.0: `ui.App(..., fade=150)` opens the window invisible until its

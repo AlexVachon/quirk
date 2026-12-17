@@ -5,6 +5,16 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.139.0] — 2026-12-17 — ui: menus that pick
+
+- ui 1.48.0: a `ui.MenuItem` can have a `detail` (a dimmer second line
+  under its text: what it's for) and be `checked` (a ✓ before it, the
+  one in force). `menu.open_under(x, y, w, h)` opens a menu under a
+  button: at least as wide as it, above it when there's no room below,
+  lined up with its right edge when it's too wide to fit from its left.
+  `menu.min_width`; `menu.on_dismiss` is told when it closes without an
+  item picked.
+
 ## [7.138.0] — 2026-12-17 — window: a picture on the clipboard
 
 - window 1.19.0: `window.clipboard_image()` gives the clipboard's

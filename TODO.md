@@ -67,6 +67,19 @@ of the IDE's shape (many extend files of one struct?) is needed. Wanted:
 the method's body resolved in its own file's scope, and an unknown
 module never falling back to another module's function of that name.
 
+## 6. Bug: a `?:` of two Int fields crashes the code generator
+
+Found in Quirk IDE (7.139.0): in `ExtView.draw` (src/extensions/ext_view.qk,
+`struct ExtView : ui.Column`), `win.rect(self.x, self.y, self.width,
+self.height, self.background != -1 ? self.background : t.background)` —
+`background: Int` its own field, `t: ui.Theme` — passed `quirk --check`
+but `quirk test` aborted in LLVM: "PHINode::setIncomingValue: All
+operands to PHI node must be the same type as the PHI node!". The same
+with an `if` into a local compiles. Probably one arm's value is loaded as
+another LLVM type (the field shadowing ui's `background`, or a boxed
+Theme field). Wanted: both arms brought to one type, or a type error
+from --check.
+
 ## Housekeeping
 
 - Optional: Open VSX ownership claim for `Quirk` (Option 4) to get the

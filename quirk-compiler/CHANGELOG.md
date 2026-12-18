@@ -5,6 +5,16 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.141.0] — 2026-12-18 — each module's globals its own
+
+- Two modules' module-level variables of the same name are two variables:
+  a module's code means its own. They were one — the module compiled last
+  — for every module, so `_PAD := 8` in one file and `_PAD := 10` in
+  another both read 10 (or another module's value of another type), and
+  tests combined into one program (two files' `_PROG := "..."`) ran the
+  wrong one. A global imported by name (`from .a use { SHARED }`) is the
+  one it was declared as, as before.
+
 ## [7.140.0] — 2026-12-18 — two checker fixes
 
 - A struct declaring a field its parent already has, with another type,

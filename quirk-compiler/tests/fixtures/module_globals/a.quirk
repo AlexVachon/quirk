@@ -1,0 +1,13 @@
+// A module with its own _NAME, _COUNT and _LIST (b.quirk has globals of the same names).
+_NAME := "a"
+_COUNT := 8
+_LIST := [1]
+SHARED := "from a"
+
+define a_name() -> String { return _NAME }
+define a_count() -> Int { return _COUNT }
+define a_bump() -> Int {
+    _COUNT = _COUNT + 1
+    _LIST.append(_COUNT)
+    return _LIST.length()
+}

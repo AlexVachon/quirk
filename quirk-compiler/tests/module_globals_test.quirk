@@ -1,0 +1,21 @@
+// Module globals: two modules' of the same name are two variables (a
+// module's names mean its own); one imported by name is still the one it
+// was declared as.
+use test
+from .fixtures.module_globals.a use { a_name, a_count, a_bump, SHARED }
+from .fixtures.module_globals.b use { b_name, b_count, b_list }
+
+define test_same_name_two_modules() -> void {
+    test.assert_eq(a_name(), "a")
+    test.assert_eq(b_name(), "b")
+    test.assert_eq(a_count(), 8)
+    test.assert_eq(b_count(), "not a number")
+    test.assert_eq(a_bump(), 2)                 // (a's list: [1, 9])
+    test.assert_eq(a_count(), 9)
+    test.assert_eq(b_list(), 3)
+    test.assert_eq(b_count(), "not a number")
+}
+
+define test_imported_global() -> void {
+    test.assert_eq(SHARED, "from a")
+}

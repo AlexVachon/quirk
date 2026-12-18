@@ -55,8 +55,27 @@ class VariableGen {
     // the LLVM GlobalVariable, which is treated like a pointer-to-slot
     // analogous to the per-function allocas in NamedValues.
     std::map<std::string, GlobalVariable*> globalVars;
+    // The same, by "file\nname": a module's own globals before another
+    // module's of the same name (two modules' `_PAD := 8` / `_PROG := ...`
+    // were one variable — the last registered — for both).
+    std::map<std::string, GlobalVariable*> fileGlobals;
+
+    // The global `name` seen from `currentFile`: its own module's, else
+    // the one registered last under that name (an imported one).
+    GlobalVariable* findGlobal(const std::string& name) const {
+        if (!currentFile.empty()) {
+            auto f = fileGlobals.find(currentFile + "\n" + name);
+            if (f != fileGlobals.end()) return f->second;
+        }
+        auto it = globalVars.find(name);
+        return it == globalVars.end() ? nullptr : it->second;
+    }
 
    public:
+    // The source file whose code is being compiled (Codegen sets it): its
+    // module's globals are the ones its names mean.
+    std::string currentFile;
+
     VariableGen(LLVMContext& ctx, IRBuilder<>& build)
         : Context(ctx), Builder(build) {}
 
@@ -145,16 +164,20 @@ class VariableGen {
     // Reads/writes from any function will route through this storage.
     void defineGlobal(const std::string& name, GlobalVariable* gv) {
         globalVars[name] = gv;
+        if (!currentFile.empty()) fileGlobals[currentFile + "\n" + name] = gv;
     }
     bool isLocal(const std::string& name) const {
         return NamedValues.count(name) > 0;
     }
     bool isGlobal(const std::string& name) const {
-        return globalVars.count(name) > 0;
+        return findGlobal(name) != nullptr;
     }
     GlobalVariable* getGlobal(const std::string& name) const {
-        auto it = globalVars.find(name);
-        return it == globalVars.end() ? nullptr : it->second;
+        return findGlobal(name);
+    }
+    // True if the current file's module has a global `name` of its own.
+    bool hasOwnGlobal(const std::string& name) const {
+        return !currentFile.empty() && fileGlobals.count(currentFile + "\n" + name) > 0;
     }
 
     // Register a function argument (e.g., 'self', 'x')
@@ -205,9 +228,8 @@ class VariableGen {
         // Module-level global: write through the GlobalVariable. Check
         // after locals so a local shadow takes precedence, but before
         // nonlocal cell handling.
-        else if (globalVars.count(name)) {
+        else if (GlobalVariable* gv = findGlobal(name)) {
             clearOwned(name, false);
-            GlobalVariable* gv = globalVars[name];
             Type* gvTy = gv->getValueType();
             if (val->getType() != gvTy) {
                 if (val->getType()->isPointerTy() && gvTy->isPointerTy()) {
@@ -252,10 +274,9 @@ class VariableGen {
         // a module global `x`. Same precedence as most languages.
         if (NamedValues.find(name) == NamedValues.end()) {
             // Fall back to the module-level slot if there's one.
-            auto git = globalVars.find(name);
-            if (git != globalVars.end()) {
+            if (GlobalVariable* gv = findGlobal(name)) {
                 clearOwned(name, false);
-                return Builder.CreateLoad(git->second->getValueType(), git->second, name.c_str());
+                return Builder.CreateLoad(gv->getValueType(), gv, name.c_str());
             }
             return nullptr;
         }
@@ -282,7 +303,7 @@ class VariableGen {
     }
 
     bool exists(const std::string& name) {
-        return NamedValues.count(name) || globalVars.count(name);
+        return NamedValues.count(name) || findGlobal(name) != nullptr;
     }
     // True iff `name` is a local in the current function (an alloca,
     // a parameter slot, or a captured nonlocal cell). Doesn't consult

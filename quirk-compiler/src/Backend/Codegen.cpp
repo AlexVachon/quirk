@@ -1002,6 +1002,7 @@ class LLVMCodegen {
         }
         for (const auto& node : nodes) {
             if (!node->filePath.empty()) currentFilePath = node->filePath;
+            varGen->currentFile = currentFilePath;       // (its module's globals: its names')
             if (auto func = dynamic_cast<FunctionNode*>(node.get())) {
                 // Only the entry file's `main` is the program: an imported
                 // module's `main` (a demo, or an app's, when its tests import
@@ -1111,6 +1112,13 @@ class LLVMCodegen {
     }
 
     void compileFunction(FunctionNode* node) {
+        // Its file's module globals are what its names mean (one compiled
+        // in the middle of another's — a nested function — gives it back).
+        struct FileRestore {
+            std::string& file; std::string was;
+            ~FileRestore() { file = was; }
+        } fileRestore{varGen->currentFile, varGen->currentFile};
+        if (!node->filePath.empty()) varGen->currentFile = node->filePath;
         auto flow = flowGen->enterFunction();
         compileFunctionBody(node);
         flowGen->leaveFunction(flow);
@@ -4998,7 +5006,11 @@ class LLVMCodegen {
             // We only create one on the *first* definition; subsequent
             // `=` assignments in this scope route through updateLocalVariable
             // which now knows how to write through to the global.
-            if (inModuleScope && !varGen->exists(lhs->value)) {
+            // (a declaration — `:=`, `name: T = ...` — in a module without
+            // its own: a new one, though another module has that name)
+            bool moduleDecl = inModuleScope && (vdecl->op == ":=" || !vdecl->typeAnnotation.empty())
+                              && !varGen->hasOwnGlobal(lhs->value) && !varGen->hasLocal(lhs->value);
+            if (inModuleScope && (!varGen->exists(lhs->value) || moduleDecl)) {
                 Type* gvTy = val->getType();
                 Constant* initVal = Constant::getNullValue(gvTy);
                 GlobalVariable* gv = new GlobalVariable(

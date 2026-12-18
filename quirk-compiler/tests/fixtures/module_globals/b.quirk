@@ -1,0 +1,8 @@
+// The same names as a.quirk's, other values (and types).
+_NAME := "b"
+_COUNT: String = "not a number"
+_LIST := ["x", "y", "z"]
+
+define b_name() -> String { return _NAME }
+define b_count() -> String { return _COUNT }
+define b_list() -> Int { return _LIST.length() }

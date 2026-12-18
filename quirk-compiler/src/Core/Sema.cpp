@@ -1103,6 +1103,43 @@ bool Sema::analyze(std::vector<std::unique_ptr<Node>> &nodes)
         }), fs.end());
     }
 
+    // A declared field a parent already has: the same type — one field, the
+    // parent's (the child's declaration dropped); another type — an error. It was
+    // checked as the child's and compiled as the parent's: `background: Int`
+    // in a ui.Column (whose `background` is a Bool) made a `?:` of it crash
+    // LLVM ("All operands to PHI node must be the same type") and its reads
+    // the parent's Bool.
+    for (auto& [sName, sNode] : structRegistry) {
+        if (!sNode || sNode->parents.empty()) continue;
+        std::function<const StructField*(const std::string&, const std::string&, std::string&)> inherited =
+            [&](const std::string& st, const std::string& field, std::string& owner) -> const StructField* {
+                auto it = structRegistry.find(st);
+                if (it == structRegistry.end() || !it->second) return nullptr;
+                for (const auto& p : it->second->parents) {
+                    auto pit = structRegistry.find(p);
+                    if (pit == structRegistry.end() || !pit->second) continue;
+                    for (const auto& pf : pit->second->fields)
+                        if (pf.name == field) {
+                            owner = p;
+                            return &pf;
+                        }
+                    if (const StructField* got = inherited(p, field, owner)) return got;
+                }
+                return nullptr;
+            };
+        auto& fs = sNode->fields;
+        fs.erase(std::remove_if(fs.begin(), fs.end(), [&](const StructField& f) {
+            if (f.implicit) return false;
+            std::string owner;
+            const StructField* pf = inherited(sName, f.name, owner);
+            if (!pf) return false;
+            if (pf->type == f.type) return true;                                  // (the parent's field: one slot)
+            reportError("struct " + sName + ": its field '" + f.name + ": " + f.type + "' is already " + owner +
+                        "'s, a " + pf->type + ": rename it", sNode->line, sNode->col, sNode->filePath);
+            return false;
+        }), fs.end());
+    }
+
     // A generic's type parameter named like a declared struct / enum —
     // `type Result[T, E]` with a user `struct E` — would resolve to that
     // type: Err.error was laid out as an `E*` and `e.error.str()` failed
@@ -3699,6 +3736,13 @@ std::string Sema::checkCall(CallNode *node)
                 fatalError("Unknown method '" + objType + "." + m->memberName + "'" + hint,
                            m->line, m->col, m->filePath);
             }
+            // A field called like a method (`self.on_picture(x)`, a Callable
+            // field) or a member Codegen makes: its arguments checked all the
+            // same. They weren't — so a module call in one (`self.on_picture(
+            // base64.encode(png))`) was never resolved to its module, and
+            // Codegen took whichever `encode` it found (encoding.hex's).
+            for (auto& a : node->args) checkExpression(a.value.get());
+            return "Any";
         }
     }
     // Last resort: the callee is some other expression form, e.g. a chained

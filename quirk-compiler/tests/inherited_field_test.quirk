@@ -1,0 +1,38 @@
+// A struct declaring a field its parent already has: another type is an
+// error said at the struct ("its field 'background: Int' is already
+// Base's, a Bool: rename it") — it was checked as the child's and compiled
+// as the parent's (a ?: of it crashed LLVM: "All operands to PHI node must
+// be the same type"); the same type is the parent's field, one slot that
+// the parent's methods and the child's share.
+use test
+use fs
+use process
+use sys
+
+define _run(code: String, check: Bool = true) -> String {
+    dir := fs.temp_dir(prefix="qk-field-")
+    fs.write_text(fs.join(dir, "m.qk"), code)
+    args := check ? [sys.executable(), "--check", "m.qk"] : [sys.executable(), "run", "m.qk"]
+    r := process.run(args, cwd=dir, merge_stderr=true)
+    fs.remove_tree(dir)
+    return r.stdout
+}
+
+_BASE := "struct Base {\n    background: Bool\n    define __init(self) -> void {\n        self.background = true\n    }\n    define lit(self) -> Bool {\n        return self.background\n    }\n}\n"
+
+define test_another_type_is_an_error() -> void {
+    out := _run(_BASE + "struct View : Base {\n    background: Int\n    define __init(self) -> void {\n        super().__init()\n        self.background = -1\n    }\n" +
+                "    define pick(self, other: Int) -> Int {\n        return self.background != -1 ? self.background : other\n    }\n}\n" +
+                "define main() -> void {\n    print(View().pick(3))\n}\n")
+    test.assert_true(out.contains("struct View: its field 'background: Int' is already Base's, a Bool: rename it"), out)
+    test.assert_true(out.contains("m.qk:10:"), out)                     // (at the struct)
+    test.assert_false(out.contains("PHI"), out)
+}
+
+define test_the_same_type_is_the_parents_field() -> void {
+    code := _BASE + "struct View : Base {\n    background: Bool\n    define __init(self) -> void {\n        super().__init()\n    }\n" +
+            "    define off(self) -> void {\n        self.background = false\n    }\n}\n" +
+            "define main() -> void {\n    v := View()\n    a := v.lit()\n    v.off()\n    print(String(a) + \" \" + String(v.lit()) + \" \" + String(v.background))\n}\n"
+    test.assert_false(_run(code).contains("ERROR"))
+    test.assert_true(_run(code, check=false).contains("true false false"))   // (one field: the parent's methods see the child's write)
+}

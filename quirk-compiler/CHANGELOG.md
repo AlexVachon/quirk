@@ -5,6 +5,22 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.140.0] — 2026-12-18 — two checker fixes
+
+- A struct declaring a field its parent already has, with another type,
+  is now an error said at the struct: "struct View: its field
+  'background: Int' is already Column's, a Bool: rename it". It was
+  checked as the child's field and compiled as the parent's, so a `?:`
+  of it crashed LLVM ("All operands to PHI node must be the same type")
+  and its reads were the parent's. With the same type it's the parent's
+  field (one value, as before).
+- A field called like a method (`self.on_click(x)`, a `Callable` field)
+  has its arguments checked like any call's: `--check` passed
+  `self.cb(nope + 1)`, and a module call in them (`self.on_picture(
+  base64.encode(png))`) wasn't resolved to its module, so the program
+  could call another module's function of that name (encoding.hex's
+  `encode`).
+
 ## [7.139.0] — 2026-12-17 — ui: menus that pick
 
 - ui 1.48.0: a `ui.MenuItem` can have a `detail` (a dimmer second line

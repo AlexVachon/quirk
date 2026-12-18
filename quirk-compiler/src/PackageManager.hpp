@@ -73,7 +73,7 @@ static std::string self_binary();
 
 namespace qpm {
 
-constexpr const char* QUIRK_VERSION = "7.141.0";
+constexpr const char* QUIRK_VERSION = "7.142.0";
 
 namespace fs = std::filesystem;
 

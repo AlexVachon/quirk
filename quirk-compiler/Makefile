@@ -192,7 +192,8 @@ STDLIB_TAG_process ?= v1.2.0
 # window v1.17.0: canvases — w.canvas, draw_into (runtime Window_canvas_*, v7.120.0).
 # window v1.18.0: Window.erase, Window.renderer (runtime Window_erase_raw / Window_renderer_raw, v7.127.0).
 # window v1.19.0: clipboard_image / set_clipboard_image (no runtime change, v7.138.0).
-STDLIB_TAG_window ?= v1.19.0
+# window v1.20.0 / v1.20.1: a font cache (a file and size loaded once, refcounted) — no runtime change (v7.142.0).
+STDLIB_TAG_window ?= v1.20.1
 # crypto v1.1.0: hash_password / verify_password / needs_rehash (scrypt), equal (runtime v7.55.0).
 STDLIB_TAG_crypto ?= v1.1.0
 # regex v1.0.1: Match.start / end in characters, ^ only at the start (runtime v7.63.0).
@@ -226,7 +227,8 @@ STDLIB_TAG_toml ?= v1.2.0
 # ui v1.45.0: app.on_focus — the window gained / lost the focus (v7.128.0).
 # ui v1.46.0: StatusBar.clickable(i, action, tip) — sections as buttons (v7.131.0).
 # ui v1.47.0: App(fade=) — the window fades in after its first frame and out as it closes (v7.137.0).
-STDLIB_TAG_ui ?= v1.48.0
+# ui v1.49.0: Tabs.description / tab_tip — a dimmer note after a tab's title, its tooltip (v7.142.0).
+STDLIB_TAG_ui ?= v1.49.0
 # io v1.1.0: File.read_some / set_binary (a program talking over stdin: a language server), v7.80.0.
 STDLIB_TAG_io ?= v1.1.0
 # lsp (quirk-lsp: the protocol, a client and a server's Connection) and ls

@@ -5,6 +5,15 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.142.0] — 2026-12-18 — ui: a note on a tab; window: fonts loaded once
+
+- ui 1.49.0: `ui.Tabs.description` (a function of the tab's index) gives a
+  dimmer note drawn after a tab's title (a file's folder), and
+  `tab_tip` its tooltip.
+- window 1.20.1: a font file at one size is loaded once and shared, and
+  released when its last user frees it (a program opening many editors no
+  longer hits the runtime's 32-font limit).
+
 ## [7.141.0] — 2026-12-18 — each module's globals its own
 
 - Two modules' module-level variables of the same name are two variables:

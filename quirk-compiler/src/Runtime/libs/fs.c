@@ -38,6 +38,14 @@
 // list.c is included before fs.c in the unity build, so List___init and
 // List_append are already in scope — no `extern` needed (and conflicting
 // types if we tried).
+#ifdef _WIN32
+// A Windows path with / only (fs 1.4.0: what fs gives back never mixes \ and /).
+static char* fs__slashes(char* s) {
+    for (char* c = s; *c; c++) if (*c == '\\') *c = '/';
+    return s;
+}
+#endif
+
 static List* fs__new_list(void) {
     List* l = (List*)quirk_alloc(QT_LIST, sizeof(List));
     Core_Collections_List_List___init(l);
@@ -309,6 +317,7 @@ String* Fs_cwd() {
     char buf[4096];
 #ifdef _WIN32
     if (_getcwd(buf, sizeof(buf)) == NULL) return make_String("");
+    fs__slashes(buf);
 #else
     if (getcwd(buf, sizeof(buf)) == NULL) return make_String("");
 #endif
@@ -357,7 +366,7 @@ String* Fs_realpath(String* path) {
     // _fullpath doesn't check the path exists; realpath does.
     if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) return make_String("");
     if (!_fullpath(buf, p, sizeof buf)) return make_String("");
-    return make_String(buf);
+    return make_String(fs__slashes(buf));
 #else
     char buf[PATH_MAX];
     if (!realpath(p, buf)) return make_String("");
@@ -491,7 +500,11 @@ static char** fs__sorted_names(const char* dir, size_t* count) {
 
 static char* fs__join(const char* a, const char* b) {
     size_t la = strlen(a), lb = strlen(b);
+#ifdef _WIN32
+    int slash = la > 0 && a[la - 1] != '/' && a[la - 1] != '\\';
+#else
     int slash = la > 0 && a[la - 1] != '/';
+#endif
     char* out = (char*)GC_malloc_atomic(la + slash + lb + 1);
     memcpy(out, a, la);
     if (slash) out[la] = '/';
@@ -538,7 +551,7 @@ static const char* fs__tmp_root(void) {
     DWORD n = GetTempPathA(sizeof buf, buf);
     if (n == 0 || n > MAX_PATH) return ".";
     while (n > 3 && (buf[n - 1] == '\\' || buf[n - 1] == '/')) buf[--n] = '\0';
-    return buf;
+    return fs__slashes(buf);
 #else
     const char* t = getenv("TMPDIR");
     return (t && *t) ? t : "/tmp";

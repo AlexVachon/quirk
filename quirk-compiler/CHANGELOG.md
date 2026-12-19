@@ -5,6 +5,17 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.143.0] — 2026-12-19 — fs: one separator on Windows
+
+- fs 1.4.0: `fs.normalize(path)` (one `/` between parts, none at the end;
+  `.` parts gone), `fs.same_path(a, b)` (the same once normalized; on
+  Windows whatever the case), `fs.native(path)` (`\` on Windows).
+- On Windows every path fs gives back has `/` only: `cwd()`,
+  `absolute()`, `walk()`, `glob()`, `join()`, `temp_root()`,
+  `temp_dir()` / `temp_file()` — they mixed `\` (from Windows) and `/`
+  (`C:\Users\me\AppData\Local\Temp/quirk-x1y2z3`). A path ending in
+  `\` joined to a name no longer gets a `/` after it.
+
 ## [7.142.0] — 2026-12-18 — ui: a note on a tab; window: fonts loaded once
 
 - ui 1.49.0: `ui.Tabs.description` (a function of the tab's index) gives a

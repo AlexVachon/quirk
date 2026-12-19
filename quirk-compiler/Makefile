@@ -335,6 +335,18 @@ stdlib-assets:
 	@echo "stdlib assets: $$(ls $(STDLIB_ASSETS)/stdlib-*.tar.gz | wc -l | tr -d ' ') packages → $(STDLIB_ASSETS)/"
 
 # Convenience: wipe + re-fetch the entire stdlib.
+# The tag each stdlib package is pinned to: its STDLIB_TAG_<name>, else STDLIB_TAG.
+STDLIB_PINS = $(foreach p,$(STDLIB_PACKAGES),$(p)=$(or $(STDLIB_TAG_$(p)),$(STDLIB_TAG)))
+
+# Fails when a package has a release newer than its pin: a library tagged
+# (ui 1.49.0) but the pin not moved ships the old one, and whatever needs the
+# new one stops building once `quirk compiler update` installs it (7.141.0).
+# Run before tagging a release; the release workflow runs it first.
+# STDLIB_PIN_HOLD="a b" leaves those packages on purpose behind.
+STDLIB_PIN_HOLD ?=
+check-stdlib-pins:
+	@tools/check_stdlib_pins.sh "$(STDLIB_OWNER)" "$(STDLIB_PIN_HOLD)" $(STDLIB_PINS)
+
 bootstrap-stdlib-clean:
 	rm -rf packages
 	$(MAKE) bootstrap-stdlib
@@ -359,4 +371,4 @@ FUZZ_SEED  ?=
 fuzz:
 	@python3 tools/fuzz.py --iters $(FUZZ_ITERS) $(if $(FUZZ_SEED),--seed $(FUZZ_SEED),) --quiet
 
-.PHONY: all clean test install uninstall bootstrap-stdlib bootstrap-stdlib-clean stdlib-assets docs fuzz
+.PHONY: all clean test install uninstall bootstrap-stdlib bootstrap-stdlib-clean check-stdlib-pins stdlib-assets docs fuzz

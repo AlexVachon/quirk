@@ -75,6 +75,12 @@ jobs:
 
       - uses: actions/checkout@v4
 
+      - name: Stdlib pins on their newest releases
+        # A library released but its pin not moved ships the old one (7.141.0
+        # shipped ui 1.48.0 after 1.49.0 was out: the IDE stopped building).
+        working-directory: quirk-compiler
+        run: make check-stdlib-pins
+
       - name: Bootstrap stdlib (clone the 21 quirk-<name> repos)
         # Source tree no longer ships bundled stdlib (2.0.2). Pull the
         # canonical content from the per-package GitHub repos before

@@ -176,7 +176,8 @@ STDLIB_TAG_test ?= v1.1.0
 # fs v1.1.0 adds remove_tree (runtime Fs_remove_tree_raw, v7.11.1).
 # fs v1.2.0: walk, glob, temp files, copy, read/write_text (runtime v7.19.0).
 # fs v1.4.0: normalize / same_path / native; Windows paths with / only (runtime Fs_cwd / realpath / temp root, v7.143.0).
-STDLIB_TAG_fs ?= v1.4.0
+# fs v1.4.1: glob of a Windows drive's path from its root (v7.143.1).
+STDLIB_TAG_fs ?= v1.4.1
 # process v1.0.0 is the initial release; v1.0.1 requires compiler 7.18.0 (runtime Process_*).
 # process v1.1.0: Process.read_now / read_err_now, output_ended, close (runtime Process_read_now_raw, v7.64.0).
 # process v1.2.0: Process.write_now — without waiting, the rest returned (runtime Process_write_now_raw, v7.119.0).

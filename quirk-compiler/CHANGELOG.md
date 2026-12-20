@@ -5,6 +5,12 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.143.1] — 2026-12-19 — fs: glob on a Windows drive
+
+- fs 1.4.1: `fs.glob("C:/Users/me/docs/*")` finds the files again (7.143.0
+  gave none: with `/` only, its first part "C:" was looked for as a
+  directory — it's the drive's current folder). It starts from "C:/".
+
 ## [7.143.0] — 2026-12-19 — fs: one separator on Windows
 
 - fs 1.4.0: `fs.normalize(path)` (one `/` between parts, none at the end;

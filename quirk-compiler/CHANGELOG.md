@@ -20,6 +20,10 @@ only for breaking changes.
 - STDLIB.md covers every module: datetime, random, statistics, itertools,
   uuid, toml, html, process, pty, prompt, debug, sqlite, web, live,
   window, ui, lsp / ls were missing.
+- window 1.20.2: `catch (Exception)` where the exception isn't used — the
+  VS Code extension's check of the stdlib warned about three.
+- tests/field_call_args_test.quirk passes on Windows (it compared output
+  with `\r\n` line endings to `\n`).
 
 ## [7.143.1] — 2026-12-19 — fs: glob on a Windows drive
 

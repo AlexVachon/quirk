@@ -14,7 +14,7 @@ define _run(code: String, check: Bool = true) -> String {
     args := check ? [sys.executable(), "--check", "m.qk"] : [sys.executable(), "run", "m.qk"]
     r := process.run(args, cwd=dir, merge_stderr=true)
     fs.remove_tree(dir)
-    return r.stdout
+    return r.stdout.replace("\r\n", "\n")   // Windows text mode
 }
 
 define test_a_field_calls_arguments_are_checked() -> void {

@@ -195,7 +195,8 @@ STDLIB_TAG_process ?= v1.2.0
 # window v1.18.0: Window.erase, Window.renderer (runtime Window_erase_raw / Window_renderer_raw, v7.127.0).
 # window v1.19.0: clipboard_image / set_clipboard_image (no runtime change, v7.138.0).
 # window v1.20.0 / v1.20.1: a font cache (a file and size loaded once, refcounted) — no runtime change (v7.142.0).
-STDLIB_TAG_window ?= v1.20.1
+# window v1.20.2: catch (Exception) where the exception is not used — no lint warnings (v7.144.0).
+STDLIB_TAG_window ?= v1.20.2
 # crypto v1.1.0: hash_password / verify_password / needs_rehash (scrypt), equal (runtime v7.55.0).
 STDLIB_TAG_crypto ?= v1.1.0
 # regex v1.0.1: Match.start / end in characters, ^ only at the start (runtime v7.63.0).

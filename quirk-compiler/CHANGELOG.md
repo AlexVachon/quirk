@@ -5,6 +5,22 @@ All notable changes to Quirk land here. The format is loosely
 SemVer — minor bumps for new features, patches for fixes, major bumps
 only for breaking changes.
 
+## [7.144.0] — 2026-12-23 — `%` on structs; `nonlocal` at the top level
+
+- `a % b` on a struct calls its `__mod` (or `__mod__`), as `+ - * /` call
+  `__add` / `__sub` / `__mul` / `__div` (it was an error: no `%` for the
+  type).
+- `nonlocal count` in a lambda at the top level, on a top-level `count`,
+  changes the global: the lambda wrote a copy of its own, and `count` stayed
+  as it was (the same lambda without `nonlocal` was already right).
+- README brought up to date: Bytes, element types, the conditional
+  expression, ranges, multiple return values, `nonlocal`, operator methods,
+  backed enums, bitwise operators, `is`, every stdlib module, and the tools
+  (test, check, lsp, bundle / build).
+- STDLIB.md covers every module: datetime, random, statistics, itertools,
+  uuid, toml, html, process, pty, prompt, debug, sqlite, web, live,
+  window, ui, lsp / ls were missing.
+
 ## [7.143.1] — 2026-12-19 — fs: glob on a Windows drive
 
 - fs 1.4.1: `fs.glob("C:/Users/me/docs/*")` finds the files again (7.143.0

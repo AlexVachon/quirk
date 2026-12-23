@@ -1,15 +1,22 @@
 # Quirk (.qk) Language Reference
 
-**Compiler:** 5.2.0  
-**Language spec:** rev 3  
 **Extension:** `.qk` (`.quirk` also works)  
-**Runtime:** LLVM JIT + native binary output
+**Runtime:** LLVM JIT, or a native binary
 
-Quirk is a compiled, statically-typed language with Python-like syntax, struct-based OOP, first-class functions, sum types (tagged unions + generics, since v3.0.0), and a rich standard library. It compiles to native code via LLVM and uses the Boehm GC for memory management.
+Quirk is a compiled, statically-typed language with Python-like syntax.
+It has structs with inheritance, first-class functions, sum types and
+generics, and async tasks. Its standard library covers files and
+processes, HTTP, a web framework, SQLite, and windows with UI widgets. It
+compiles to native code through LLVM and uses the Boehm GC for memory.
 
-> **v5.2.0** extracts the Quirk-in-Quirk compiler to its own repo at [github.com/AlexVachon/quirk-selfhost](https://github.com/AlexVachon/quirk-selfhost). The bootstrap-fixed-point milestone (40/60 corpus + byte-identical self-compile) is preserved there as a standalone, independently-checkable artifact. The main compiler tree drops ~13k lines of surface area and one CI-routing footgun. `bin/quirk-cpp` is the production toolchain; `bin/quirk` is now a symlink to it.
->
-> **v3.0.0 highlights:** tagged unions (`type Result = Ok(...) | Err(...)`), generic types (`type Option[T] = Some(value: T) | None()`), exhaustive pattern matching with payload narrowing, per-variant methods, and a canonical `Option[T]` / `Result[T, E]` in the standard library. See [chapter 22](#22-tagged-unions--sum-types), [chapter 23](#23-generic-types), [chapter 24](#24-canonical-option--result), or the full [RELEASE_NOTES_v3.0.0.md](quirk-compiler/RELEASE_NOTES_v3.0.0.md).
+More documentation:
+
+- [INSTALL.md](INSTALL.md): every platform, the `.deb`, Windows, building from source.
+- [COMMANDS.md](COMMANDS.md): the `quirk` command line.
+- [STDLIB.md](STDLIB.md): the standard library. The API reference generated
+  from its docstrings is in [docs/stdlib/](quirk-compiler/docs/stdlib/index.md).
+- [PACKAGES.md](PACKAGES.md): projects, dependencies and publishing.
+- [CHANGELOG.md](quirk-compiler/CHANGELOG.md): what changed in each release.
 
 ---
 
@@ -60,7 +67,7 @@ source builds: see [INSTALL.md](INSTALL.md).
 18. [Comprehensions](#18-comprehensions)
 19. [Operators](#19-operators)
 20. [Standard Library](#20-standard-library)
-21. [Compiler Usage](#21-compiler-usage)
+21. [Tools](#21-tools)
 22. [Tagged Unions & Sum Types](#22-tagged-unions--sum-types) — *v3.0.0+*
 23. [Generic Types](#23-generic-types) — *v3.0.0+*
 24. [Canonical `Option` & `Result`](#24-canonical-option--result) — *v3.0.0+*
@@ -145,6 +152,27 @@ print(n.str())        // "42"
 total := Int.parse("123")
 ```
 
+Literals can have `_` between digits, and hex and binary forms:
+
+```quirk
+million := 1_000_000
+mask := 0xff          // 255
+flags := 0b101        // 5
+```
+
+`/` on two Ints drops the remainder: `10 / 4` is `2` and `-7 / 2` is `-3`.
+Make one side a Double for a fractional result (`10.0 / 4` is `2.5`). `%`
+is the remainder.
+
+To convert a value, call its type:
+
+```quirk
+print(Int("42") + 1)     // 43
+print(Int(3.9))          // 3
+print(Double("1.5"))     // 1.5
+print(String(42) + "!")  // 42!
+```
+
 ### Double
 
 64-bit floating-point number.
@@ -216,6 +244,23 @@ print("Pi is approximately {pi%.4f}".format(pi = 3.14159))
 print("kitten".distance("sitting"))  // 3
 ```
 
+Strings are UTF-8. `length()`, indexing and slices count characters, not
+bytes. `s.bytes()` gives the exact bytes (see [Bytes](#bytes)) and
+`s.codes()` the character codes.
+
+Escapes are `\n`, `\t`, `\\`, `\"` and Unicode: `\u00e9`, `\u{1F600}` and
+`\U0001F600`. A string can hold NUL bytes (`\u0000`).
+
+```quirk
+print("caf\u00e9 \u{1F600}")   // café 😀
+print("é".length())            // 1
+print("é".bytes().length())    // 2
+print("é".codes())             // [233]
+```
+
+Building a string in a loop with `s = s + x` appends in place, so it
+stays fast.
+
 ### Char
 
 Single character (single-quoted literal).
@@ -232,6 +277,25 @@ print(c.to_upper())   // 'A'
 print(c.str())        // "A"
 ch := Char.parse("X")
 ```
+
+### Bytes
+
+A mutable sequence of bytes, each an Int from 0 to 255, like Python's
+`bytearray`. Use it for binary data: a network frame, a file format, a
+hash.
+
+```quirk
+b := Bytes([0x81, 0x05])
+b.extend("hello".bytes())
+print(b.length())          // 7
+print(b[0] & 0x0f)         // 1
+print(b[2:].decode())      // hello
+print(b.hex())             // 810568656c6c6f
+zeros := Bytes(4)          // four zero bytes
+```
+
+`Bytes` also has `b[i] = v`, `+`, `*`, `==`, `in`, `find`, `startswith`
+and `for x in b`.
 
 ---
 
@@ -365,6 +429,19 @@ for item in pairs {
 }
 ```
 
+### Element Types
+
+A collection's type can say what it holds. The checker then knows the
+type of each element in loops and calls.
+
+```quirk
+nums: List[Int] = [3, 1, 2]
+nums.sort()
+scores: Map[String, Int] = {"alice": 3}
+```
+
+Map keys are always Strings.
+
 ---
 
 ## 5. Control Flow
@@ -379,6 +456,12 @@ if x > 0 {
 } else {
     print("zero")
 }
+```
+
+### Conditional Expression
+
+```quirk
+label := x > 2 ? "big" : "small"
 ```
 
 ### While
@@ -404,10 +487,20 @@ for ch in "hello" {
     print(ch)
 }
 
+// Over a range: 0, 1, 2 (the end is left out)
+for i in 0..3 {
+    print(i)
+}
+
 // Over a map (key iteration)
 m := {"a": 1, "b": 2}
 for key in m {
     print("${key}: ${m[key]}")
+}
+
+// Over a map's keys and values together
+for (k, v) in m {
+    print(k, v)
 }
 
 // Over a set
@@ -493,6 +586,21 @@ define log(prefix: String, sep: String = " ", ...parts) -> void {
 
 log("Items:", " | ", "apple", "banana", "cherry")
 log(prefix = ">>", "hello", "world")
+
+// A list spread into the variadic parameter
+words := ["apple", "banana"]
+log("Items:", " | ", ...words)
+```
+
+### Multiple Return Values
+
+```quirk
+define split_name(full: String) -> Tuple {
+    parts := full.split(" ")
+    return parts[0], parts[1]
+}
+
+first, last := split_name("Ada Lovelace")
 ```
 
 ### Where Clause (Preconditions)
@@ -608,6 +716,22 @@ variadic := fn(...args: List) {
 variadic(1, 2, 3)
 ```
 
+A lambda reads the variables it captures. To change one, declare it
+`nonlocal`:
+
+```quirk
+define main() -> void {
+    count := 0
+    inc := fn() {
+        nonlocal count
+        count = count + 1
+    }
+    inc()
+    inc()
+    print(count)   // 2
+}
+```
+
 ---
 
 ## 8. Structs
@@ -682,13 +806,38 @@ print(d.describe())   // "Rex says Woof (Labrador)"
 | `__del(self)` | Destructor / cleanup |
 | `__str(self) -> String` | String representation (`print`) |
 | `__repr(self) -> String` | Detailed representation |
-| `__eq(self, other) -> Bool` | Equality (`==`) |
-| `__add(self, other)` | Addition (`+`) |
+| `__eq(self, other) -> Bool` | Equality (`==`); `__ne` for `!=` |
+| `__lt`, `__le`, `__gt`, `__ge` | Comparisons (`<` `<=` `>` `>=`) |
+| `__add`, `__sub`, `__mul`, `__div`, `__mod` | Arithmetic (`+` `-` `*` `/` `%`) |
 | `__iter(self)` | Iteration support (`for x in obj`) |
 | `__get(self, index)` | Index read (`obj[i]`) |
 | `__set(self, index, value)` | Index write (`obj[i] = v`) |
 | `__enter(self) -> Self` | Context manager entry (`with`) |
 | `__exit(self) -> void` | Context manager exit (`with`) |
+
+Python's spelling with a trailing `__` (`__add__`, `__eq__`) works too.
+
+```quirk
+struct Money {
+    cents: Int
+
+    define __init(self, cents: Int) -> void {
+        self.cents = cents
+    }
+
+    define __add(self, other: Money) -> Money {
+        return Money(self.cents + other.cents)
+    }
+
+    define __lt(self, other: Money) -> Bool {
+        return self.cents < other.cents
+    }
+}
+
+total := Money(150) + Money(275)
+print(total.cents)               // 425
+print(Money(1) < Money(2))       // true
+```
 
 ### Extend (Add Methods to Existing Types)
 
@@ -746,6 +895,29 @@ match c {
     case Color.Green => print("green")
     case Color.Blue  => print("blue")
 }
+```
+
+### Backed Enums
+
+Each variant of a backed enum has a String or Int value. Calling the enum
+with a value gives its variant, and `.value()` gives the value back. A
+value no variant has throws a `ValueError`.
+
+```quirk
+enum Level(String) {
+    Low = "low"
+    High = "high"
+}
+
+enum Status(Int) {
+    Ok = 200
+    Missing = 404
+}
+
+lv := Level("high")              // Level.High
+print(lv.value())                // high
+print(Status(404) == Status.Missing)   // true
+print(Status.Ok.value())         // 200
 ```
 
 ---
@@ -1207,16 +1379,29 @@ keys_set := {k for k in m}
 
 | Category | Operators |
 |----------|-----------|
-| Arithmetic | `+` `-` `*` `/` `%` |
+| Arithmetic | `+` `-` `*` `/` `%` (`2.pow(10)` for powers) |
+| Bitwise | `&` `\|` `^` `~` `<<` `>>` |
 | Comparison | `==` `!=` `<` `<=` `>` `>=` |
 | Logical | `and` `or` `not` |
-| Assignment | `:=` (declare) `=` (assign) `+=` `-=` `*=` `/=` |
+| Assignment | `:=` (declare) `=` (assign) `+=` `-=` `*=` `/=` `%=` |
+| Conditional | `cond ? a : b` |
 | Null safety | `??` `?.` `?` |
 | Membership | `in` `not in` |
 | Type check | `is` |
 | Type cast | `as` |
 | Ellipsis | `...` (variadic spread) |
 | String | `+` (concat) `[start:end]` (slice) |
+
+### Bitwise operators
+
+```quirk
+print(6 & 3)      // 2
+print(6 | 3)      // 7
+print(6 ^ 3)      // 5
+print(~6)         // -7
+print(1 << 4)     // 16
+print(256 >> 2)   // 64
+```
 
 ### `is` operator (type check)
 
@@ -1227,11 +1412,49 @@ print(x is String)    // false
 
 name := "Quirk"
 print(name is String) // true
+
+// A struct is its own type and each of its parents' (and interfaces)
+d := Dog("Rex", "Labrador")
+print(d is Dog)       // true
+print(d is Animal)    // true
 ```
 
 ---
 
 ## 20. Standard Library
+
+Every module ships with the compiler, so there's nothing to install.
+Import one with `use fs` or `from fs use { join }`. [STDLIB.md](STDLIB.md)
+and the [generated API reference](quirk-compiler/docs/stdlib/index.md)
+describe them.
+
+| Module | What it does |
+|--------|--------------|
+| `typing` | The built-in types (always imported) |
+| `io` | `File`, readers and writers |
+| `fs` | Files and folders: read, write, list, walk, glob, temp files, copy, trash |
+| `sys` | Arguments, environment, exit, sleep, stdout / stderr |
+| `process` | Run programs: wait for their output, or talk to them over pipes |
+| `pty` | Run a program in a pseudo-terminal |
+| `time`, `datetime` | Clocks, formatting, dates and calendar arithmetic |
+| `math`, `random`, `statistics` | Maths, vectors, random numbers, summary statistics |
+| `regex` | Regular expressions |
+| `encoding` | `json`, `hex`, `base64` |
+| `toml`, `csv` | TOML and CSV files |
+| `crypto`, `uuid` | Hashes, HMAC, password hashing, random bytes, UUIDs |
+| `url` | Parse URLs, percent-encoding, query strings |
+| `net` | Sockets, an HTTP client (`net.http`) and server (`net.server`) |
+| `web` | Web apps and HTTP APIs, Express-style |
+| `live` | Interactive web pages in Quirk and HTML, run on the server |
+| `html` | Build HTML from Quirk |
+| `sqlite` | SQLite databases (built into Quirk) |
+| `window` | Windows you draw in: shapes, text, images, keyboard and mouse |
+| `ui` | Widgets for `window`: buttons, text fields, lists, trees, menus, tabs, themes |
+| `console`, `prompt`, `argparse` | Coloured output, interactive prompts, command-line arguments |
+| `itertools` | Iteration helpers |
+| `test` | Assertions for `quirk test` |
+| `debug` | Breakpoints in your code |
+| `lsp`, `ls` | The Language Server Protocol, and the Quirk language server |
 
 ### Typing (Core Types)
 
@@ -1265,7 +1488,7 @@ stderr.write("Error message\n")
 ### JSON
 
 ```quirk
-from encoding.json use { json }
+use encoding.json
 
 // Encode
 m := {"name": "Alice", "age": 30}
@@ -1276,8 +1499,8 @@ data: Map = json.loads("{\"key\":\"value\"}")
 print(data.get("key")) // "value"
 
 // File I/O
-with File("config.json", "w") as f { json.dump(m, f) }
-with File("config.json", "r") as f { loaded: Map = json.load(f) }
+with io.File("config.json", "w") as f { json.dump(m, f) }
+with io.File("config.json", "r") as f { loaded: Map = json.load(f) }
 ```
 
 ### HTTP
@@ -1321,29 +1544,84 @@ print(v)
 
 ---
 
-## 21. Compiler Usage
+## 21. Tools
+
+### Running
 
 ```bash
-# Run immediately (JIT)
-quirk program.qk
-
-# Step through interactively under the (qdb) debugger
-quirk --debug program.qk
-
-# Emit LLVM IR
-quirk --emit-ir program.qk
-
-# Compile to native binary
-quirk -o output program.qk
-
-# Verbose compilation output
-quirk -v program.qk
-
-# Dump AST
-quirk --emit-ast program.qk
+quirk program.qk                  # compile and run it (JIT)
+quirk run                         # run the project: quirk.toml's `entry`, else src/index.qk
+quirk run --watch program.qk      # run it again on every save
+quirk eval "print(1 + 2)"         # a one-liner
+quirk repl                        # an interactive shell
+quirk --debug program.qk          # step through it under the (qdb) debugger
+quirk -o app program.qk           # compile to a native binary
+quirk --release -o app program.qk # the same, optimised (-O2)
+quirk --emit-ir program.qk        # print the LLVM IR (--emit-ast: the AST)
 ```
 
-For the full CLI reference (subcommands, package manager, debugger commands, …) see [COMMANDS.md](COMMANDS.md).
+### Checking
+
+`quirk check program.qk` type-checks a file without running it. It
+reports every error at once, each with a code: `quirk explain Q0209` says
+what one means. `quirk fmt` reformats source to the canonical style, and
+`quirk doc` prints the docstrings and signatures in a file or folder.
+
+### Testing
+
+`quirk test` runs every `define test_*()` in the `*_test.qk` files under
+`tests/` (or the current folder). Each test runs on its own, with
+`setup()` and `teardown()` around it if the file has them.
+
+```quirk
+// tests/math_test.qk
+use test
+
+define test_add() -> void {
+    test.assert_eq(1 + 1, 2)
+    assert 2 > 1, "math works"
+}
+```
+
+```bash
+quirk test                # every test
+quirk test -k add         # the tests whose name contains "add"
+quirk test -j 4           # four files at a time
+quirk test --watch        # again on every save
+```
+
+### Editor Support
+
+`quirk lsp` is the Quirk language server. An editor runs it and gets
+errors as you type, hover, go to definition, completion, signature help,
+references, rename, inlay hints and quick fixes. The VS Code extension is
+in [quirk-vscode/](quirk-vscode/).
+
+### Building Apps
+
+`quirk bundle app.qk -o dist` makes a folder to deploy: the app as a
+native binary, the runtime next to it, and the files a web or live app
+reads. `--docker` adds a Dockerfile. `--name "My App" --icon logo.png
+--windowed` makes a desktop app, with its icon and no console window.
+
+`quirk build`, with no file, does the same from a `[build]` section in
+`quirk.toml`:
+
+```toml
+[build]
+name = "My App"
+icon = "assets/logo.png"
+windowed = true
+include = ["assets"]
+embed = true          # build the included files into the program
+```
+
+### Projects and Packages
+
+`quirk new my-app` makes a project (`--web` for a web app, `--live` for
+live pages) and `quirk install <package>` adds a dependency. See
+[PACKAGES.md](PACKAGES.md) for projects and publishing, and
+[COMMANDS.md](COMMANDS.md) for every command.
 
 ### Building the Compiler
 

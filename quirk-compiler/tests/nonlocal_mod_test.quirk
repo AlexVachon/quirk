@@ -1,0 +1,69 @@
+// 7.144.0 regressions:
+//  - `nonlocal` in a lambda at the top level, on a top-level variable: the
+//    lambda wrote its own cell, and the global never changed.
+//  - `%` on a struct: `__mod` / `__mod__` weren't looked up (the other
+//    arithmetic operators were).
+
+use test
+
+count := 0
+inc := fn() {
+    nonlocal count
+    count = count + 1
+}
+
+define bump() -> void {
+    count = count + 10
+}
+
+struct Clock {
+    h: Int
+
+    define __init(self, h: Int) -> void {
+        self.h = h
+    }
+
+    define __mod(self, n: Int) -> Clock {
+        return Clock(self.h % n)
+    }
+}
+
+struct Wrap {
+    v: Int
+
+    define __init(self, v: Int) -> void {
+        self.v = v
+    }
+
+    define __mod__(self, other: Wrap) -> Wrap {
+        return Wrap(self.v % other.v)
+    }
+}
+
+define test_nonlocal_top_level() -> void {
+    count = 0
+    inc()
+    inc()
+    test.assert_eq(count, 2)
+    bump()
+    test.assert_eq(count, 12)
+}
+
+define test_nonlocal_in_function() -> void {
+    n := 0
+    add := fn(k: Int) {
+        nonlocal n
+        n = n + k
+    }
+    add(3)
+    add(4)
+    test.assert_eq(n, 7)
+}
+
+define test_mod_overload() -> void {
+    c := Clock(27) % 24
+    test.assert_eq(c.h, 3)
+    w := Wrap(10) % Wrap(4)
+    test.assert_eq(w.v, 2)
+    test.assert_eq(17 % 5, 2)
+}

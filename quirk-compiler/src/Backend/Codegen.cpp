@@ -2024,7 +2024,12 @@ class LLVMCodegen {
     // Move local `varName` into a GC heap cell, so this scope and every
     // closure capturing it share one mutable slot (what `nonlocal x` does).
     void promoteToNonlocalCell(const std::string& varName) {
-        if (!varGen->exists(varName) || varGen->isNonlocal(varName)) return;
+        // Only a local moves into a cell. A top-level variable is a global
+        // every function and lambda already reads and writes in place: a
+        // cell made for one in a lambda (`nonlocal count` in a lambda at
+        // the top level) was the lambda's own copy, and the global never
+        // changed.
+        if (!varGen->hasLocal(varName) || varGen->isNonlocal(varName)) return;
         Value* curVal = varGen->resolveVariable(varName);
         if (!curVal) return;
         FunctionCallee gcMallocFn = TheModule->getOrInsertFunction(
@@ -6447,6 +6452,7 @@ Value* LLVMCodegen::handleExpression(Node* node) {
             if (sName.find("struct.") == 0) sName = sName.substr(7);
             static const std::map<std::string, std::string> opMethods = {
                 {"+",  "___add"}, {"-",  "___sub"}, {"*",  "___mul"}, {"/",  "___div"},
+                {"%",  "___mod"},
                 {"==", "___eq"},  {"!=", "___ne"},  {"<",  "___lt"},  {">",  "___gt"},
                 {"<=", "___le"},  {">=", "___ge"},
                 {"&",  "___and"}, {"|",  "___or"},  {"^",  "___xor"},

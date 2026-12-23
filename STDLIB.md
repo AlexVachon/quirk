@@ -5,9 +5,9 @@ needed. To see methods on a builtin type (`String`, `List`, `Map`, etc.),
 peek at [`packages/typing/`](quirk-compiler/packages/typing/).
 
 > **Full API reference** generated from in-source docstrings:
-> [`docs/stdlib/index.md`](quirk-compiler/docs/stdlib/index.md) — 23 packages,
-> ~336 documented entries. Regenerate with `make docs` after editing any
-> `---` docstring block.
+> [`docs/stdlib/index.md`](quirk-compiler/docs/stdlib/index.md) — a page per
+> package, every documented function and type. Regenerate with `make docs`
+> after editing any `---` docstring block.
 
 ## Quick reference
 
@@ -28,6 +28,23 @@ peek at [`packages/typing/`](quirk-compiler/packages/typing/).
 | [`argparse`](#argparse) | CLI argument parser |
 | [`sys`](#sys) | Process: argv, env, exit, sleep, system() |
 | [`test`](#test) | Unit-test runner + assertions |
+| [`datetime`](#datetime) | Dates and times: make, parse, format, calendar helpers |
+| [`random`](#random) | Seeded random numbers, choice, shuffle, sample |
+| [`statistics`](#statistics) | Mean, median, variance, quantiles |
+| [`itertools`](#itertools) | zip, chain, groupby, unique, enumerate, … |
+| [`uuid`](#uuid) | Version 4 UUIDs |
+| [`toml`](#toml) | Parse TOML into a `Map` |
+| [`html`](#html) | Build HTML from functions, escaped |
+| [`process`](#process) | Run programs, pipe to and from them |
+| [`pty`](#pty) | Programs in a pseudo-terminal |
+| [`prompt`](#prompt) | Interactive questions: input, confirm, select |
+| [`debug`](#debug) | `breakpoint()` |
+| [`sqlite`](#sqlite) | SQLite databases (built in, nothing to install) |
+| [`web`](#web) | HTTP server framework: routes, middleware, templates |
+| [`live`](#live) | Server-rendered live pages, no JavaScript to write |
+| [`window`](#window) | A window to draw in, with keyboard and mouse events |
+| [`ui`](#ui) | Desktop widgets on top of `window` |
+| [`lsp`, `ls`](#lsp-ls) | Language Server Protocol; the Quirk language server |
 
 ---
 
@@ -475,17 +492,432 @@ define test_parse_rejects_text() -> void {
 
 ---
 
+## `datetime`
+
+```quirk
+use datetime
+
+d := datetime.make(2026, 12, 23, 9, 30)      // local time; utc_make for UTC
+print(d.iso())                               // 2026-12-23T09:30:00-05:00
+print(d.format("%Y-%m-%d %H:%M"))            // 2026-12-23 09:30
+later := d.add_seconds(3600)
+print(later.diff_seconds(d))                 // 3600
+print(datetime.day_name(d))                  // Wednesday
+print(datetime.days_in_month(2026, 2))       // 28
+parsed := datetime.from_iso("2026-01-02T03:04:05")
+```
+
+| Function | |
+|----------|--|
+| `now()`, `utc_now()`, `today()`, `tomorrow()`, `yesterday()` | |
+| `make(y, m, d, hour = 0, minute = 0, second = 0)`, `utc_make(...)` | |
+| `from_unix(epoch)`, `utc_from_unix(epoch)`, `from_iso(s)` | |
+| `is_leap(year)`, `days_in_month(year, month)`, `month_name(month)` | |
+| `day_name(dt)`, `is_weekend(dt)` | |
+| `start_of_day(dt)`, `start_of_week(dt)`, `start_of_month(dt)` | |
+| `dt.iso()`, `dt.format(fmt)`, `dt.add_seconds(n)`, `dt.diff_seconds(other)` | `fmt` is strftime's |
+
+For durations and sleeping, see [`time`](#time).
+
+---
+
+## `random`
+
+```quirk
+use random
+
+random.seed(42)                       // the same numbers every run
+print(random.randint(1, 6))           // 1 to 6, both ends included
+print(random.choice(["red", "green"]))
+hand := random.sample([1, 2, 3, 4], 2)
+```
+
+| Function | |
+|----------|--|
+| `seed(n)` | |
+| `random() -> Double` | 0.0 up to (not including) 1.0 |
+| `randint(lo, hi)`, `uniform(lo, hi)`, `bool()` | |
+| `choice(items)`, `shuffle(items)`, `sample(items, k)` | |
+
+Not for passwords or keys — use [`crypto`](#crypto) for those.
+
+---
+
+## `statistics`
+
+```quirk
+use statistics
+
+xs := [2, 4, 4, 4, 5, 5, 7, 9]
+print(statistics.mean(xs))            // 5.0
+print(statistics.median(xs))          // 4.5
+print(statistics.pstdev(xs))          // 2.0
+print(statistics.quantile(xs, 0.5))   // 4.5
+```
+
+`mean`, `median`, `median_low`, `median_high`, `mode`, `variance` /
+`pvariance` (sample / population), `stdev` / `pstdev`, `min_val`,
+`max_val`, `quantile(items, q)`.
+
+---
+
+## `itertools`
+
+```quirk
+use itertools
+
+print(itertools.zip([1, 2], ["a", "b"]))           // [(1, a), (2, b)]
+print(itertools.chain([1], [2, 3]))                // [1, 2, 3]
+print(itertools.unique([1, 1, 2]))                 // [1, 2]
+print(itertools.take_while(fn(x) => x < 3, [1, 2, 3, 1]))   // [1, 2]
+by_len := itertools.groupby(fn(w) => String(w.length()), ["a", "bb", "c"])
+// {"1": [a, c], "2": [bb]} — the key function returns a String (Map keys are)
+for pair in itertools.enumerate(["x", "y"], start=1) { print(pair) }   // (1, x) (2, y)
+```
+
+Also `range_list`, `repeat`, `cycle`, `partition` (a tuple of matches and
+the rest) and `drop_while`. `map` / `filter` / `reduce` are methods on
+`List` itself.
+
+---
+
+## `uuid`
+
+```quirk
+use uuid
+
+id := uuid.v4()               // "1b4e28ba-2fa1-41d2-883f-0016d3cca427"
+print(uuid.is_valid(id))      // true
+print(uuid.nil())             // 00000000-0000-0000-0000-000000000000
+```
+
+---
+
+## `toml`
+
+```quirk
+use toml
+
+cfg := toml.parse("""
+name = "app"
+[server]
+port = 8080
+tags = ["a", "b"]
+""")
+print(cfg["name"])            // app
+server: Map = cfg["server"]
+print(server["port"])         // 8080
+```
+
+`toml.parse(text) -> Map`: tables are Maps, arrays Lists. A mistake throws
+with its line number.
+
+---
+
+## `html`
+
+```quirk
+from html use { div_a, h1, p, ul, li, class_, text }
+
+page := div_a([class_("card")], [
+    h1([text("Hello")]),
+    p([text("Fish & chips <3")]),
+    ul([li([text("one")]), li([text("two")])]),
+])
+print(page.render())
+// <div class="card"><h1>Hello</h1><p>Fish &amp; chips &lt;3</p><ul>…</ul></div>
+```
+
+A function per tag takes a list of children; the `_a` form (`div_a`,
+`p_a`, …) takes a list of attributes first (`class_`, `id`, `href`, `src`,
+`attr(name, value)`, …). `text` escapes, `raw` doesn't. Tags whose names
+are Quirk keywords or common words end in `_`: `html_`, `main_`, `input_`,
+`select_`.
+
+---
+
+## `process`
+
+```quirk
+use process
+
+r := process.run(["git", "status", "--short"])
+if r.ok { print(r.stdout) } else { print("git failed: " + r.stderr) }
+
+sorted := process.run(["sort"], input="b\na\nc\n").stdout     // "a\nb\nc\n"
+
+p := process.spawn(["python3", "-u", "worker.py"])
+p.write("job 1\n")
+print(p.read_line())
+p.close_stdin()
+code := p.wait()
+```
+
+| | |
+|--|--|
+| `run(args, input = "", cwd = "", env = Map(), timeout_ms = -1, …) -> RunResult` | Wait for it: `ok`, `code`, `stdout`, `stderr`; `check()` throws if it failed |
+| `output(args)` | Its stdout, trimmed; throws if it fails |
+| `spawn(args, cwd = "", env = Map(), stdin = "pipe", …) -> Process` | Keep it running |
+| `p.write`, `p.close_stdin`, `p.read`, `p.read_line`, `p.lines`, `p.read_err` | Pipes (blocking) |
+| `p.read_now`, `p.read_err_now`, `p.output_ended` | Pipes, without waiting |
+| `p.wait`, `p.wait_for(ms)`, `p.done`, `p.terminate`, `p.kill`, `p.communicate` | |
+
+The arguments are a list — no shell, nothing to quote. A program that
+isn't there throws a `ProcessError`.
+
+---
+
+## `pty`
+
+```quirk
+use pty
+
+if pty.available() {
+    t := pty.spawn(["sh", "-c", "echo from a terminal"], cols=80, rows=24)
+    out := ""
+    while not t.ended() { out = out + t.read(100) }
+    t.close()
+    print(out.trim())                 // from a terminal
+}
+```
+
+A program in a pseudo-terminal: it sees a terminal (colors, line editing,
+prompts), as in a terminal emulator. `pty.shell()` is the user's shell;
+`t.write`, `t.resize`, `t.interrupt`, `t.wait`, `t.kill`. On Windows it
+uses ConPTY.
+
+---
+
+## `prompt`
+
+```quirk
+use prompt
+
+name := prompt.input("Name", default="world")
+if prompt.confirm("Say hello?") {
+    print("Hello, " + name)
+}
+color := prompt.select("Color", ["red", "green", "blue"])   // arrow keys
+picked := prompt.multiselect("Toppings", ["cheese", "ham", "olives"])
+secret := prompt.password("Token")                          // not echoed
+```
+
+Also `input_optional` (`String?`: `null` when left empty), `select_index`
+and `select_obj(message, options, format)` to pick from structs.
+
+---
+
+## `debug`
+
+```quirk
+use debug
+
+debug.breakpoint("before db write")
+```
+
+Stops the program there and asks for a debugger command on the terminal
+(`p name` prints a variable, `n` steps, `c` continues). `quirk --debug
+file.qk` steps through a program with no breakpoint in the code; see
+[COMMANDS.md](COMMANDS.md#debugging).
+
+---
+
+## `sqlite`
+
+SQLite is compiled into the runtime: nothing to install.
+
+```quirk
+use sqlite
+
+db := sqlite.open("app.db")              // made if it isn't there; ":memory:" for none
+db.script("""
+    CREATE TABLE IF NOT EXISTS todos (
+        id   INTEGER PRIMARY KEY,
+        text TEXT NOT NULL,
+        done INTEGER NOT NULL DEFAULT 0
+    )
+""")
+
+id := db.insert("INSERT INTO todos (text) VALUES (?)", ["milk"])   // the new row's id
+db.execute("UPDATE todos SET done = ? WHERE id = ?", [true, id])
+
+for row in db.query("SELECT id, text FROM todos WHERE done = :done", {"done": false}) {
+    print(row["text"])
+}
+left := db.value("SELECT count(*) FROM todos WHERE done = 0")
+db.close()
+```
+
+| | |
+|--|--|
+| `execute(sql, params)`, `insert(sql, params)`, `execute_many(sql, rows)` | Parameters: a List for `?`, a Map for `:name` |
+| `query(sql, params) -> List` of Maps, `query_one`, `value(sql, params, default)` | |
+| `query_as(make, sql, params)` | Rows made into structs |
+| `with db.transaction() { … }` | Commits at the end, rolls back if it throws |
+| `migrate(steps)`, `schema_version()` | Schema changes, each run once |
+| `tables()`, `columns(sql)`, `changes()`, `last_id()` | |
+
+Errors are `sqlite.Error` (`is_constraint()`, `is_busy()`).
+
+---
+
+## `web`
+
+An Express-style HTTP server.
+
+```quirk
+use web
+
+app := web.App()
+app.use(web.logger())
+app.use(web.static("public"))
+
+app.get("/", fn(req, res) { res.text("Hello") })
+
+app.get("/users/:id", fn(req, res) {
+    res.json({"id": req.params["id"]})
+})
+
+app.post("/users", fn(req, res) {
+    user: Map = req.json()
+    res.status(201).json(user)
+})
+
+app.listen(3000)          // http://localhost:3000
+```
+
+Routes for every method (`get`, `post`, `put`, `delete`, …) with
+`:params`; middleware; `web.Router` mounted with `app.mount(prefix,
+router)`; templates (`res.render("index.html", data)`, with `{{ }}` and
+`{% if %}` / `{% for %}`); forms, JSON, cookies, sessions and logins;
+`res.redirect`, `res.html`, server-sent events (`res.event_stream()`).
+Run it with `quirk run --watch` to restart it on every save.
+Full reference: [`docs/stdlib/web.md`](quirk-compiler/docs/stdlib/web.md).
+
+---
+
+## `live`
+
+Pages written in Quirk only. The page lives on the server; a click calls
+its method, and what changed is sent to the browser. There's no
+JavaScript to write.
+
+```quirk
+use web
+use live
+
+struct CounterPage : live.Page {
+    count: Int
+
+    define on_load(self) -> void { self.count = 0 }     // when someone opens it
+    define add(self, n: Int) -> void { self.count = self.count + n }
+
+    define template(self) -> String {
+        return r"""
+            <h1>Count: {{ count }}</h1>
+            <button @click="add(-1)">-1</button>
+            <button @click="add(1)">+1</button>
+            {% if count >= 10 %}<p>That's a lot!</p>{% end %}
+        """
+    }
+}
+
+router := live.Router()
+router.add("/", CounterPage)
+app := web.App()
+app.mount("/", router)
+app.listen(3000)
+```
+
+Components (`live.Component`, used as tags: `<PlusButton :step="1" />`),
+`:params` in paths, form fields that follow a field (`<input model="draft">`), validation
+(`rules()` with `live.required()`, `live.email()`, …), timers
+(`self.every(ms, fn)`), messages between visitors (`live.publish` /
+`subscribe`), notifications, logins (`self.login(user)`,
+`live.require_login()`).
+Full reference: [`docs/stdlib/live.md`](quirk-compiler/docs/stdlib/live.md).
+
+---
+
+## `window`
+
+A window to draw in. It loads SDL2 when the program runs: install it
+(`apt install libsdl2-2.0-0`, `brew install sdl2`; on Windows it ships
+with Quirk).
+
+```quirk
+use window
+
+w := window.open("Hello", 640, 480)
+x := 0
+while w.is_open() {
+    for e in w.events() {
+        if e.kind == "key_down" and e.key == "escape" { w.close() }
+    }
+    if not w.is_open() { break }
+    w.clear(window.rgb(30, 30, 40))
+    w.rect(x, 200, 80, 80, window.rgb(80, 160, 255))
+    w.text("Hello from Quirk", 20, 20, window.white(), scale=2)
+    w.present()
+    x = (x + 4) % 640
+    window.sleep(16)
+}
+```
+
+Shapes (`rect`, `line`, `circle`, `point`), text with a built-in font or
+TrueType fonts (`window.load_font`, with fallbacks for missing
+characters), images, the clipboard, the mouse and keyboard, high-DPI
+screens (sizes are logical pixels).
+Full reference: [`docs/stdlib/window.md`](quirk-compiler/docs/stdlib/window.md).
+
+---
+
+## `ui`
+
+Desktop widgets drawn with `window`.
+
+```quirk
+use ui
+
+app := ui.App("Greeter", 360, 220)
+name := ui.TextInput(placeholder="Your name")
+greeting := ui.Label("")
+app.root = ui.Column([
+    ui.Label("What's your name?"),
+    ui.Row([name, ui.Button("Greet", on_click=fn() { greeting.text = "Hello, " + name.text + "!" })]),
+    greeting,
+], padding=16)
+app.run()
+```
+
+Layout (`Column`, `Row`, `SplitView`, `ScrollView`, `Tabs`), inputs
+(`TextInput`, `TextArea`, `Checkbox`, `RadioGroup`, `Slider`, `Dropdown`,
+`DatePicker`, `ColorPicker`), lists, trees and tables, menus and context
+menus, toolbars, file dialogs, tooltips, themes, drag and
+drop, screen readers. A widget of your own is a struct on `ui.Widget`
+(`measure`, `place`, `draw`, `handle`).
+Full reference: [`docs/stdlib/ui.md`](quirk-compiler/docs/stdlib/ui.md).
+
+---
+
+## `lsp`, `ls`
+
+`lsp` speaks the Language Server Protocol — `lsp.Client` starts a server
+and talks to it (an editor's side), `lsp.Connection` is a server's side.
+`ls` is Quirk's own language server, written with it: `quirk lsp` runs it
+(hover, go to definition, completion, references, rename, diagnostics).
+See [README §21](README.md#21-tools).
+
+---
+
 ## What's NOT in stdlib (yet)
 
 Things you might reasonably expect that *aren't* shipped — these are third-party
 territory:
 
-- **Full TOML parser** (only the `quirk.toml` subset is parsed internally)
 - **YAML parser**
-- **SQLite / database drivers**
+- **Databases other than SQLite** (PostgreSQL, MySQL drivers)
 - **Markdown → HTML**
-- **Template engines** (Jinja-style, etc.)
-- **Web framework** (Express-/Flask-style routing)
 - **WebSocket client**
 
 Browse the [registry](https://quirk-pkg.github.io/registry/) when you need

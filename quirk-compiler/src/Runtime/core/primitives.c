@@ -105,6 +105,18 @@ double Core_Primitives_Double_sqrt(double self) {
     return sqrt(self);
 }
 
+double Core_Primitives_Double_pow(double self, double exponent) {
+    return pow(self, exponent);
+}
+
+int Core_Primitives_Double___eq(double self, double other) {
+    return self == other;
+}
+
+int Core_Primitives_Double___lt(double self, double other) {
+    return self < other;
+}
+
 String* Core_Primitives_Bool_str(int self) {
     return make_String(self ? "true" : "false");
 }

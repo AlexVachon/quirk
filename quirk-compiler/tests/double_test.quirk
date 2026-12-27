@@ -1,0 +1,28 @@
+define test_double_pow() {
+    assert 2.0.pow(3.0) == 8.0
+    assert 5.0.pow(2.0) == 25.0
+    assert 9.0.pow(0.5) == 3.0
+    assert 2.0.pow(0.0) == 1.0
+}
+
+define test_double_basic() {
+    assert (-3.5).abs() == 3.5
+    assert 3.14.ceil() == 4.0
+    assert 3.14.floor() == 3.0
+    assert 3.5.round() == 4.0
+    assert 9.0.sqrt() == 3.0
+}
+
+define test_double_comparison() {
+    assert 1.0.__eq(1.0)
+    assert 1.0.__lt(2.0)
+    assert not 2.0.__lt(1.0)
+}
+
+define main() {
+    test_double_pow()
+    test_double_basic()
+    test_double_comparison()
+
+    print("All Double tests passed!")
+}

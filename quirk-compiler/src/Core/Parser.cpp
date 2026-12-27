@@ -887,8 +887,10 @@ std::unique_ptr<Node> Parser::parseExpression(int min_precedence) {
             // member"). A name two modules both define was rewritten to one
             // token before parsing (applyTypeRewrites), so the last name is
             // the type's own.
-            while (peek().type == TokenType::DOT && pos + 1 < tokens.size() &&
-                   isWordToken(tokens[pos + 1])) {
+            while (peek().type == TokenType::DOT &&
+                pos >= 0 &&
+                static_cast<size_t>(pos) + 1 < tokens.size() &&
+                isWordToken(tokens[pos + 1])) {
                 advance();                       // '.'
                 typeName = advance();
             }
@@ -1118,13 +1120,13 @@ bool Parser::rewriteAsyncDefine(bool inStruct) {
     if (tokens[nameIdx].type != TokenType::IDENTIFIER) return false;
     // Generic: `async define f[T](…)` — the [T] goes on both halves; the
     // wrapper's call to the body infers T from the arguments.
-    int genStart = -1, genEnd = -1;   // [genStart, genEnd]: `[` … `]`
+    int genEnd = -1;   // [genStart, genEnd]: `[` … `]`
     int parenIdx = nameIdx + 1;
     if (tokens[parenIdx].type == TokenType::LBRACKET) {
         int d = 0;
         for (int k = parenIdx; k < (int)tokens.size(); k++) {
             if (tokens[k].type == TokenType::LBRACKET) d++;
-            else if (tokens[k].type == TokenType::RBRACKET && --d == 0) { genStart = parenIdx; genEnd = k; break; }
+            else if (tokens[k].type == TokenType::RBRACKET && --d == 0) { genEnd = k; break; }
         }
         if (genEnd < 0) return false;
         parenIdx = genEnd + 1;

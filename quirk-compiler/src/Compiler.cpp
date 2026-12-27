@@ -1380,7 +1380,7 @@ static std::string bundleReadAll(const std::string& path) {
 }
 
 // A Windows .ico holding the PNG as is (Windows Vista and later read PNG icons).
-static bool bundleWriteIco(const std::string& png, const std::string& ico) {
+[[maybe_unused]] static bool bundleWriteIco(const std::string& png, const std::string& ico) {
     int w = 0, h = 0;
     if (!bundlePngSize(png, w, h)) return false;
     std::string data = bundleReadAll(png);
@@ -1397,7 +1397,7 @@ static bool bundleWriteIco(const std::string& png, const std::string& ico) {
 }
 
 // A macOS .icns holding the PNG (its type by its size).
-static bool bundleWriteIcns(const std::string& png, const std::string& icns) {
+[[maybe_unused]] static bool bundleWriteIcns(const std::string& png, const std::string& icns) {
     int w = 0, h = 0;
     if (!bundlePngSize(png, w, h)) return false;
     std::string data = bundleReadAll(png);

@@ -32,6 +32,9 @@ CFLAGS = -shared -fPIC -O2
 SRC_DIR = src
 OBJ_DIR = obj
 BIN_DIR = bin
+$(OBJ_DIR)/Compiler.o: CXXFLAGS += \
+    -Wno-uninitialized \
+    -Wno-mismatched-new-delete
 
 # --- 1. COMPILER SOURCES ---
 SRCS = src/Compiler.cpp src/Core/Lexer.cpp src/Core/Parser.cpp src/Core/Sema.cpp

@@ -73,7 +73,7 @@ static std::string self_binary();
 
 namespace qpm {
 
-constexpr const char* QUIRK_VERSION = "7.144.0";
+constexpr const char* QUIRK_VERSION = "7.144.1";
 
 namespace fs = std::filesystem;
 
@@ -946,7 +946,7 @@ static const char* activate_template() {
 // active, so `deactivate` finds deactivate.bat in cmd; in PowerShell it's
 // a function). bin/activate (bash) is still written — Git Bash uses it,
 // and it marks the directory as a venv.
-static const char* activate_bat_template() {
+[[maybe_unused]] static const char* activate_bat_template() {
     return
         "@echo off\r\n"
         "rem Activate from cmd.exe:  <venv>\\bin\\activate.bat     (undo: deactivate)\r\n"
@@ -962,7 +962,7 @@ static const char* activate_bat_template() {
         "if not defined QUIRK_VENV_DISABLE_PROMPT for %%I in (\"%QUIRK_HOME%\") do set \"PROMPT=(quirk:%%~nxI) %PROMPT%\"\r\n";
 }
 
-static const char* deactivate_bat_template() {
+[[maybe_unused]] static const char* deactivate_bat_template() {
     return
         "@echo off\r\n"
         "rem Undo activate.bat.\r\n"
@@ -977,7 +977,7 @@ static const char* deactivate_bat_template() {
         "set \"_QUIRK_ACTIVE=\"\r\n";
 }
 
-static const char* activate_ps1_template() {
+[[maybe_unused]] static const char* activate_ps1_template() {
     return
         "# Activate from PowerShell:  . <venv>\\bin\\Activate.ps1     (undo: deactivate)\r\n"
         "# If scripts are blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned\r\n"

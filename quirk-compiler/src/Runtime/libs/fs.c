@@ -810,33 +810,69 @@ String* Fs_trash_raw(String* path) {
     if (!realpath(p, full)) return make_String("it isn't there");
     const char* home = getenv("HOME");
     if (!home || !*home) return make_String("no home folder for the trash");
-    char base[4096], files[4096], info[4096];
+
+    char* files;
+    char* info;
 #ifdef __APPLE__
-    snprintf(files, sizeof(files), "%s/.Trash", home);
-    info[0] = 0;
-    (void)base;
+    files = fs__join(home, ".Trash");
+    info = (char*)GC_malloc_atomic(1);
+    info[0] = '\0';
 #else
     const char* data = getenv("XDG_DATA_HOME");
-    if (data && *data) snprintf(base, sizeof(base), "%s/Trash", data);
-    else snprintf(base, sizeof(base), "%s/.local/share/Trash", home);
-    snprintf(files, sizeof(files), "%s/files", base);
-    snprintf(info, sizeof(info), "%s/info", base);
+    char* base;
+    if (data && *data) {
+        base = fs__join(data, "Trash");
+    } else {
+        char* local = fs__join(home, ".local");
+        char* share = fs__join(local, "share");
+        base = fs__join(share, "Trash");
+    }
+    files = fs__join(base, "files");
+    info = fs__join(base, "info");
     if (fs__mkdirs(info) != 0) return make_String("can't make the trash folder");
 #endif
     if (fs__mkdirs(files) != 0) return make_String("can't make the trash folder");
+
     const char* name = strrchr(full, '/');
     name = name ? name + 1 : full;
+    size_t name_len = strlen(name);
+
     // A free name in the trash: "a.txt", then "a.txt.2", "a.txt.3"...
-    char dst[4096], inf[4096], nm[1024];
     for (int k = 1; k < 10000; k++) {
-        if (k == 1) snprintf(nm, sizeof(nm), "%s", name); else snprintf(nm, sizeof(nm), "%s.%d", name, k);
-        snprintf(dst, sizeof(dst), "%s/%s", files, nm);
+        char suffix[16];
+        size_t suffix_len = 0;
+        if (k > 1) {
+            int suffix_size = snprintf(suffix, sizeof(suffix), ".%d", k);
+            if (suffix_size < 0 || (size_t)suffix_size >= sizeof(suffix))
+                return make_String("can't create a trash filename");
+            suffix_len = (size_t)suffix_size;
+        }
+
+        char* nm = (char*)GC_malloc_atomic(name_len + suffix_len + 1);
+        memcpy(nm, name, name_len);
+        if (suffix_len) memcpy(nm + name_len, suffix, suffix_len);
+        nm[name_len + suffix_len] = '\0';
+
+        char* dst = fs__join(files, nm);
         struct stat st;
         if (lstat(dst, &st) == 0) continue;
+
+        char* inf = NULL;
         if (info[0]) {
-            snprintf(inf, sizeof(inf), "%s/%s.trashinfo", info, nm);
+            static const char trashinfo_suffix[] = ".trashinfo";
+            size_t nm_len = name_len + suffix_len;
+            size_t trashinfo_len = sizeof(trashinfo_suffix) - 1;
+            char* inf_name = (char*)GC_malloc_atomic(nm_len + trashinfo_len + 1);
+            memcpy(inf_name, nm, nm_len);
+            memcpy(inf_name + nm_len, trashinfo_suffix, trashinfo_len + 1);
+            inf = fs__join(info, inf_name);
+
             int fd = open(inf, O_WRONLY | O_CREAT | O_EXCL, 0600);   // (taken by another: the next name)
-            if (fd < 0) { if (errno == EEXIST) continue; return make_String("can't write the trash's info"); }
+            if (fd < 0) {
+                if (errno == EEXIST) continue;
+                return make_String("can't write the trash's info");
+            }
+
             char url[8192], when[64];
             fs__url_path(full, url, sizeof(url));
             time_t now = time(NULL);
@@ -845,12 +881,18 @@ String* Fs_trash_raw(String* path) {
             strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%S", &tmv);
             char text[8400];
             int len = snprintf(text, sizeof(text), "[Trash Info]\nPath=%s\nDeletionDate=%s\n", url, when);
-            if (write(fd, text, (size_t)len) != len) { close(fd); unlink(inf); return make_String("can't write the trash's info"); }
+            if (len < 0 || (size_t)len >= sizeof(text) ||
+                write(fd, text, (size_t)len) != len) {
+                close(fd);
+                unlink(inf);
+                return make_String("can't write the trash's info");
+            }
             close(fd);
         }
+
         if (rename(full, dst) == 0) return make_String("");
         int why = errno;
-        if (info[0]) unlink(inf);
+        if (inf) unlink(inf);
         if (why == EXDEV) return make_String("it's on another drive than the trash");
         return make_String(strerror(why));
     }
